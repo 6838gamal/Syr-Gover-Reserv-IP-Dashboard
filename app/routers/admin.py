@@ -69,42 +69,63 @@ def delete_config(config_id: int, db: Session = Depends(get_db)):
 
 @router.post("/subscriptions", response_model=dict, dependencies=[Depends(verify_admin_key)])
 def upsert_subscription(data: SubscriptionCreate, db: Session = Depends(get_db)):
+    """إنشاء/تحديث جهاز — device_id مطلوب، code اختياري."""
     sub = vpn_service.upsert_subscription(db, data)
-    return {"ok": True, "code": sub.code, "status": sub.status}
+    return {
+        "ok": True,
+        "device_id": sub.device_id,
+        "code": sub.code,
+        "status": sub.status,
+    }
 
 
-@router.put("/subscriptions/{code}", response_model=dict, dependencies=[Depends(verify_admin_key)])
+@router.put("/subscriptions/{device_id}", response_model=dict, dependencies=[Depends(verify_admin_key)])
 def update_subscription(
-    code: str,
+    device_id: str,
     data: SubscriptionUpdate,
     db: Session = Depends(get_db),
 ):
-    """تحديث كود اشتراك — config_id / status / expires_at / message."""
-    sub = vpn_service.update_subscription(db, code, data)
+    """تحديث جهاز — code / config_id / status / expires_at / message."""
+    sub = vpn_service.update_subscription(db, device_id, data)
     if not sub:
-        raise HTTPException(status_code=404, detail="الكود غير موجود")
-    return {"ok": True, "code": sub.code, "status": sub.status}
+        raise HTTPException(status_code=404, detail="الجهاز غير موجود")
+    return {
+        "ok": True,
+        "device_id": sub.device_id,
+        "code": sub.code,
+        "status": sub.status,
+    }
 
 
-@router.post("/subscriptions/{code}/approve", response_model=dict, dependencies=[Depends(verify_admin_key)])
+@router.post("/subscriptions/{device_id}/approve", response_model=dict, dependencies=[Depends(verify_admin_key)])
 def approve_subscription(
-    code: str,
+    device_id: str,
     config_id: Optional[int] = None,
     expires_at: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    sub = vpn_service.approve_subscription(db, code, config_id, expires_at)
+    """موافقة على جهاز — يُولّد code تلقائياً إن لم يكن موجوداً."""
+    sub = vpn_service.approve_subscription(db, device_id, config_id, expires_at)
     if not sub:
-        raise HTTPException(status_code=404, detail="الكود غير موجود")
-    return {"ok": True, "code": sub.code, "status": sub.status}
+        raise HTTPException(status_code=404, detail="الجهاز غير موجود")
+    return {
+        "ok": True,
+        "device_id": sub.device_id,
+        "code": sub.code,
+        "status": sub.status,
+    }
 
 
-@router.post("/subscriptions/{code}/reject", response_model=dict, dependencies=[Depends(verify_admin_key)])
-def reject_subscription(code: str, db: Session = Depends(get_db)):
-    sub = vpn_service.reject_subscription(db, code)
+@router.post("/subscriptions/{device_id}/reject", response_model=dict, dependencies=[Depends(verify_admin_key)])
+def reject_subscription(device_id: str, db: Session = Depends(get_db)):
+    sub = vpn_service.reject_subscription(db, device_id)
     if not sub:
-        raise HTTPException(status_code=404, detail="الكود غير موجود")
-    return {"ok": True, "code": sub.code, "status": sub.status}
+        raise HTTPException(status_code=404, detail="الجهاز غير موجود")
+    return {
+        "ok": True,
+        "device_id": sub.device_id,
+        "status": sub.status,
+    }
 
 
 @router.get("/subscriptions", response_model=dict, dependencies=[Depends(verify_admin_key)])
@@ -113,17 +134,17 @@ def list_subscriptions(db: Session = Depends(get_db)):
     return {"items": [SubscriptionOut.model_validate(s).model_dump() for s in items]}
 
 
-@router.get("/subscriptions/{code}", response_model=SubscriptionOut, dependencies=[Depends(verify_admin_key)])
-def get_subscription(code: str, db: Session = Depends(get_db)):
-    sub = vpn_service.get_subscription(db, code)
+@router.get("/subscriptions/{device_id}", response_model=SubscriptionOut, dependencies=[Depends(verify_admin_key)])
+def get_subscription(device_id: str, db: Session = Depends(get_db)):
+    sub = vpn_service.get_subscription(db, device_id)
     if not sub:
-        raise HTTPException(status_code=404, detail="الكود غير موجود")
+        raise HTTPException(status_code=404, detail="الجهاز غير موجود")
     return sub
 
 
-@router.delete("/subscriptions/{code}", response_model=dict, dependencies=[Depends(verify_admin_key)])
-def delete_subscription(code: str, db: Session = Depends(get_db)):
-    ok = vpn_service.delete_subscription(db, code)
+@router.delete("/subscriptions/{device_id}", response_model=dict, dependencies=[Depends(verify_admin_key)])
+def delete_subscription(device_id: str, db: Session = Depends(get_db)):
+    ok = vpn_service.delete_subscription(db, device_id)
     if not ok:
-        raise HTTPException(status_code=404, detail="الكود غير موجود")
+        raise HTTPException(status_code=404, detail="الجهاز غير موجود")
     return {"ok": True}
