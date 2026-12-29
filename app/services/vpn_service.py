@@ -1,4 +1,5 @@
 """منطق الأعمال — إدارة الإعدادات والاشتراكات."""
+import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -15,7 +16,13 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _normalize_id(value: str) -> str:
+    """تطبيع معرّف الجهاز — إزالة المسافات فقط (لا تغيير حالة)."""
+    return (value or "").strip()
+
+
 def _normalize_code(code: str) -> str:
+    """تطبيع كود الاشتراك — إزالة المسافات + أحرف كبيرة."""
     return (code or "").strip().upper()
 
 
@@ -39,6 +46,16 @@ def _iso(dt: Optional[datetime]) -> Optional[str]:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _generate_code() -> str:
+    """يُولّد كود اشتراك بصيغة VPN-XXXX-XXXX-XXXX."""
+    chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    def part() -> str:
+        return "".join(secrets.choice(chars) for _ in range(4))
+
+    return f"VPN-{part()}-{part()}-{part()}"
 
 
 # ── Configs ─────────────────────────────────────────────────
@@ -93,12 +110,17 @@ def delete_config(db: Session, config_id: int) -> bool:
 # ── Subscriptions ───────────────────────────────────────────
 
 def upsert_subscription(db: Session, data: SubscriptionCreate) -> VpnSubscription:
-    code = _normalize_code(data.code)
+    """إنشاء/تحديث جهاز — المدير يُدخل device_id (مطلوب) و code (اختياري)."""
+    device_id = _normalize_id(data.device_id)
     expires = _parse_dt(data.expires_at)
     now = _now()
 
-    sub = db.query(VpnSubscription).filter(VpnSubscription.code == code).first()
+    sub = db.query(VpnSubscription).filter(
+        VpnSubscription.device_id == device_id
+    ).first()
     if sub:
+        if data.code:
+            sub.code = _normalize_code(data.code)
         sub.config_id = data.config_id
         sub.status = data.status
         sub.expires_at = expires
@@ -106,7 +128,8 @@ def upsert_subscription(db: Session, data: SubscriptionCreate) -> VpnSubscriptio
         sub.updated_at = now
     else:
         sub = VpnSubscription(
-            code=code,
+            device_id=device_id,
+            code=_normalize_code(data.code) if data.code else None,
             config_id=data.config_id,
             status=data.status,
             requested_at=now,
@@ -122,19 +145,23 @@ def upsert_subscription(db: Session, data: SubscriptionCreate) -> VpnSubscriptio
     return sub
 
 
-def ensure_subscription(db: Session, code: str) -> VpnSubscription:
-    """يُعيد الاشتراك إن وُجد، أو يُنشئه بحالة pending إن لم يوجد.
+def ensure_subscription(db: Session, device_id: str) -> VpnSubscription:
+    """يُعيد الاشتراك إن وُجد بالـ device_id، أو يُنشئه بحالة pending.
 
-    Idempotent: استدعاؤها عدة مرات بنفس الكود آمن.
+    لا يُولّد code — المدير يُولّده لاحقاً عند الموافقة.
+    Idempotent: استدعاؤها عدة مرات بنفس المعرّف آمن.
     """
-    normalized = _normalize_code(code)
-    sub = db.query(VpnSubscription).filter(VpnSubscription.code == normalized).first()
+    normalized = _normalize_id(device_id)
+    sub = db.query(VpnSubscription).filter(
+        VpnSubscription.device_id == normalized
+    ).first()
     if sub:
         return sub
 
     now = _now()
     sub = VpnSubscription(
-        code=normalized,
+        device_id=normalized,
+        code=None,  # ✅ لا كود بعد — المدير يُولّده
         config_id=None,
         status="pending",
         requested_at=now,
@@ -154,22 +181,28 @@ def list_subscriptions(db: Session) -> list[VpnSubscription]:
     return db.query(VpnSubscription).order_by(desc(VpnSubscription.updated_at)).all()
 
 
-def get_subscription(db: Session, code: str) -> Optional[VpnSubscription]:
-    return db.query(VpnSubscription).filter(VpnSubscription.code == _normalize_code(code)).first()
+def get_subscription(db: Session, device_id: str) -> Optional[VpnSubscription]:
+    """يُعيد الاشتراك حسب device_id."""
+    return db.query(VpnSubscription).filter(
+        VpnSubscription.device_id == _normalize_id(device_id)
+    ).first()
 
 
 def update_subscription(
     db: Session,
-    code: str,
+    device_id: str,
     data,   # SubscriptionUpdate
 ) -> Optional[VpnSubscription]:
-    """تحديث كود اشتراك — الحقول المُرسلة فقط."""
-    sub = get_subscription(db, code)
+    """تحديث جهاز — الحقول المُرسلة فقط."""
+    sub = get_subscription(db, device_id)
     if not sub:
         return None
 
     now = _now()
     fields = data.model_dump(exclude_unset=True)
+
+    if "code" in fields and fields["code"]:
+        sub.code = _normalize_code(fields["code"])
 
     if "config_id" in fields:
         sub.config_id = fields["config_id"]
@@ -194,30 +227,37 @@ def update_subscription(
 
 def approve_subscription(
     db: Session,
-    code: str,
+    device_id: str,
     config_id: Optional[int] = None,
     expires_at: Optional[str] = None,
 ) -> Optional[VpnSubscription]:
-    sub = get_subscription(db, code)
+    sub = get_subscription(db, device_id)
     if not sub:
         return None
+
     now = _now()
     sub.status = "approved"
     if sub.approved_at is None:
         sub.approved_at = now
+
+    # ✅ ولّد كود اشتراك إن لم يكن موجوداً
+    if not sub.code:
+        sub.code = _generate_code()
+
     if config_id is not None:
         sub.config_id = config_id
     expires = _parse_dt(expires_at)
     if expires is not None:
         sub.expires_at = expires
+
     sub.updated_at = now
     db.commit()
     db.refresh(sub)
     return sub
 
 
-def reject_subscription(db: Session, code: str) -> Optional[VpnSubscription]:
-    sub = get_subscription(db, code)
+def reject_subscription(db: Session, device_id: str) -> Optional[VpnSubscription]:
+    sub = get_subscription(db, device_id)
     if not sub:
         return None
     sub.status = "rejected"
@@ -227,8 +267,8 @@ def reject_subscription(db: Session, code: str) -> Optional[VpnSubscription]:
     return sub
 
 
-def delete_subscription(db: Session, code: str) -> bool:
-    sub = get_subscription(db, code)
+def delete_subscription(db: Session, device_id: str) -> bool:
+    sub = get_subscription(db, device_id)
     if not sub:
         return False
     db.delete(sub)
@@ -238,8 +278,9 @@ def delete_subscription(db: Session, code: str) -> bool:
 
 # ── Mobile ──────────────────────────────────────────────────
 
-def resolve_status(db: Session, code: str) -> dict:
-    sub = get_subscription(db, code)
+def resolve_status(db: Session, device_id: str) -> dict:
+    """يُعيد حالة الاشتراك + كود الاشتراك (إن وُجد) للتطبيق."""
+    sub = get_subscription(db, device_id)
     if not sub:
         raise HTTPException(status_code=404, detail="لا توجد بيانات اشتراك")
 
@@ -254,14 +295,16 @@ def resolve_status(db: Session, code: str) -> dict:
 
     return {
         "status": status,
+        "code": sub.code,  # ✅ يُرسل الكود للتطبيق عند الموافقة
         "message": sub.message or "",
         "approvedAt": _iso(sub.approved_at),
         "expiresAt": _iso(expires),
     }
 
 
-def resolve_config(db: Session, code: str) -> dict:
-    sub = get_subscription(db, code)
+def resolve_config(db: Session, device_id: str) -> dict:
+    """يُعيد الإعدادات المشفّرة — التشفير يعتمد على device_id."""
+    sub = get_subscription(db, device_id)
     if not sub:
         raise HTTPException(status_code=404, detail="لا توجد بيانات اشتراك")
 
@@ -284,4 +327,5 @@ def resolve_config(db: Session, code: str) -> dict:
         raise HTTPException(status_code=404, detail="لا توجد إعدادات مرتبطة بالكود")
 
     conf_text = cfg.to_conf_text()
-    return encrypt_text(conf_text, _normalize_code(code))
+    # ✅ التشفير يعتمد على device_id (لأن التطبيق يعرفه)
+    return encrypt_text(conf_text, _normalize_id(device_id))
