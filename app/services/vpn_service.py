@@ -130,6 +130,40 @@ def get_subscription(db: Session, code: str) -> Optional[VpnSubscription]:
     return db.query(VpnSubscription).filter(VpnSubscription.code == _normalize_code(code)).first()
 
 
+def update_subscription(
+    db: Session,
+    code: str,
+    data,   # SubscriptionUpdate
+) -> Optional[VpnSubscription]:
+    """تحديث كود اشتراك — الحقول المُرسلة فقط."""
+    sub = get_subscription(db, code)
+    if not sub:
+        return None
+
+    now = _now()
+    fields = data.model_dump(exclude_unset=True)
+
+    if "config_id" in fields:
+        sub.config_id = fields["config_id"]
+
+    if "status" in fields and fields["status"] is not None:
+        sub.status = fields["status"]
+        if fields["status"] == "approved" and sub.approved_at is None:
+            sub.approved_at = now
+
+    if "expires_at" in fields:
+        # None صريح → امسح التاريخ
+        sub.expires_at = _parse_dt(fields["expires_at"])
+
+    if "message" in fields and fields["message"] is not None:
+        sub.message = fields["message"]
+
+    sub.updated_at = now
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
 def approve_subscription(
     db: Session,
     code: str,
