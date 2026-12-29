@@ -26,16 +26,21 @@ def verify_mobile_key(x_api_key: Optional[str] = Header(None)):
     dependencies=[Depends(verify_mobile_key)],
 )
 def register_device(
-    code: str = Query(..., description="كود الجهاز VPN-XXXX-XXXX-XXXX"),
+    device_id: str = Query(..., description="معرّف الجهاز الفريد (UUID)"),
     db: Session = Depends(get_db),
 ):
-    """تسجيل كود جهاز جديد بحالة pending (idempotent).
+    """تسجيل جهاز جديد بحالة pending (idempotent).
 
-    - إن كان الكود موجوداً: يُعيده كما هو دون تعديل.
+    - إن كان الجهاز موجوداً: يُعيده كما هو دون تعديل.
     - إن لم يكن موجوداً: يُنشئ سجلاً جديداً بحالة pending.
+    - لا يُولّد code — المدير يُولّده عند الموافقة.
     """
-    sub = vpn_service.ensure_subscription(db, code)
-    return {"ok": True, "code": sub.code, "status": sub.status}
+    sub = vpn_service.ensure_subscription(db, device_id)
+    return {
+        "ok": True,
+        "device_id": sub.device_id,
+        "status": sub.status,
+    }
 
 
 @router.get(
@@ -44,10 +49,10 @@ def register_device(
     dependencies=[Depends(verify_mobile_key)],
 )
 def subscription_status(
-    code: str = Query(..., description="كود الاشتراك VPN-XXXX-XXXX-XXXX"),
+    device_id: str = Query(..., description="معرّف الجهاز الفريد (UUID)"),
     db: Session = Depends(get_db),
 ):
-    return vpn_service.resolve_status(db, code)
+    return vpn_service.resolve_status(db, device_id)
 
 
 @router.get(
@@ -56,7 +61,7 @@ def subscription_status(
     dependencies=[Depends(verify_mobile_key)],
 )
 def get_config(
-    code: str = Query(..., description="كود الاشتراك VPN-XXXX-XXXX-XXXX"),
+    device_id: str = Query(..., description="معرّف الجهاز الفريد (UUID)"),
     db: Session = Depends(get_db),
 ):
-    return vpn_service.resolve_config(db, code)
+    return vpn_service.resolve_config(db, device_id)
