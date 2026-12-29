@@ -72,6 +72,19 @@ def upsert_subscription(data: SubscriptionCreate, db: Session = Depends(get_db))
     return {"ok": True, "code": sub.code, "status": sub.status}
 
 
+@router.put("/subscriptions/{code}", response_model=dict, dependencies=[Depends(verify_admin_key)])
+def update_subscription(
+    code: str,
+    data: SubscriptionUpdate,
+    db: Session = Depends(get_db),
+):
+    """تحديث كود اشتراك — config_id / status / expires_at / message."""
+    sub = vpn_service.update_subscription(db, code, data)
+    if not sub:
+        raise HTTPException(status_code=404, detail="الكود غير موجود")
+    return {"ok": True, "code": sub.code, "status": sub.status}
+
+
 @router.post("/subscriptions/{code}/approve", response_model=dict, dependencies=[Depends(verify_admin_key)])
 def approve_subscription(
     code: str,
