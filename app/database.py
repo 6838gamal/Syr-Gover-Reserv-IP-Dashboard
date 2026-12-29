@@ -5,10 +5,21 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 from .config import settings
 
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+def _normalize_db_url(url: str) -> str:
+    """Render يعطي postgres:// — SQLAlchemy 2.x يريد postgresql://"""
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql://", 1)
+    return url
+
+
+DATABASE_URL = _normalize_db_url(settings.database_url)
+
+connect_args = (
+    {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+)
 
 engine = create_engine(
-    settings.database_url,
+    DATABASE_URL,
     connect_args=connect_args,
     pool_pre_ping=True,
 )
@@ -19,7 +30,6 @@ Base = declarative_base()
 
 
 def get_db():
-    """Dependency — يعيد جلسة قاعدة بيانات ويغلقها بعد الاستخدام."""
     db = SessionLocal()
     try:
         yield db
@@ -28,6 +38,5 @@ def get_db():
 
 
 def init_db():
-    """ينشئ الجداول إن لم تكن موجودة."""
-    from . import models  # noqa: F401 — لضمان تسجيل النماذج
+    from . import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
