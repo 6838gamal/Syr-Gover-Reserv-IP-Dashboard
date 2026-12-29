@@ -122,6 +122,34 @@ def upsert_subscription(db: Session, data: SubscriptionCreate) -> VpnSubscriptio
     return sub
 
 
+def ensure_subscription(db: Session, code: str) -> VpnSubscription:
+    """يُعيد الاشتراك إن وُجد، أو يُنشئه بحالة pending إن لم يوجد.
+
+    Idempotent: استدعاؤها عدة مرات بنفس الكود آمن.
+    """
+    normalized = _normalize_code(code)
+    sub = db.query(VpnSubscription).filter(VpnSubscription.code == normalized).first()
+    if sub:
+        return sub
+
+    now = _now()
+    sub = VpnSubscription(
+        code=normalized,
+        config_id=None,
+        status="pending",
+        requested_at=now,
+        approved_at=None,
+        expires_at=None,
+        message=None,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(sub)
+    db.commit()
+    db.refresh(sub)
+    return sub
+
+
 def list_subscriptions(db: Session) -> list[VpnSubscription]:
     return db.query(VpnSubscription).order_by(desc(VpnSubscription.updated_at)).all()
 
