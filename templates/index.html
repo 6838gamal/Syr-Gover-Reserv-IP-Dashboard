@@ -8,6 +8,13 @@
 </head>
 <body>
 
+    <!-- بانر حالة قاعدة البيانات -->
+    <div id="db-banner" class="db-banner hidden">
+        <span class="db-banner-icon">⚠️</span>
+        <span class="db-banner-text">لا يوجد اتصال بقاعدة البيانات — البيانات غير متاحة حالياً</span>
+        <button class="db-banner-retry" onclick="checkDbStatus()">🔄 إعادة المحاولة</button>
+    </div>
+
     <!-- الشريط الجانبي -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
@@ -42,9 +49,9 @@
             <div class="user-profile">
                 <div class="user-info">
                     <span class="greeting">مفتاح الإدارة</span>
-                    <input id="adminKey" type="password" placeholder="ADMIN_API_KEY" style="padding:6px 10px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;min-width:180px;" />
+                    <input id="adminKey" type="password" placeholder="ADMIN_API_KEY" />
                 </div>
-                <button class="btn-export" onclick="saveKey()" style="margin-right:8px;">حفظ</button>
+                <button class="btn-export" onclick="saveKey()">حفظ</button>
                 <div class="user-avatar">👤</div>
             </div>
         </header>
@@ -138,7 +145,7 @@
                 <h3>إعدادات WireGuard</h3>
                 <span class="icon-gear">⚙️</span>
             </div>
-            <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;">
+            <div class="grid">
                 <div><label>الاسم</label><input id="cfgName" placeholder="us-east" /></div>
                 <div><label>Private Key</label><input id="cfgPrivateKey" placeholder="Base64..." /></div>
                 <div><label>Address</label><input id="cfgAddress" placeholder="10.0.0.2/32" /></div>
@@ -220,14 +227,17 @@
         // ═══════════════════════════════════════════════════
         const API_SUBS = "/api/admin/vpn/subscriptions";
         const API_CFGS = "/api/admin/vpn/configs";
+        const API_DB_STATUS = "/api/db-status";
         let ADMIN_KEY = localStorage.getItem('vpn_admin_key') || '';
         let allSubs = [];
         let filteredSubs = [];
         let currentFilter = 'all';
         let currentSearch = "";
         let autoRefreshTimer = null;
+        let dbStatusTimer = null;
         let isRefreshing = false;
         let lastDataHash = "";
+        let dbConnected = false;
 
         const $ = (id) => document.getElementById(id);
         $('adminKey').value = ADMIN_KEY;
@@ -264,6 +274,38 @@
                 throw new Error(msg);
             }
             return data;
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  حالة قاعدة البيانات
+        // ═══════════════════════════════════════════════════
+        async function checkDbStatus() {
+            try {
+                const res = await fetch(API_DB_STATUS);
+                const data = await res.json();
+                const banner = $('db-banner');
+                if (data.connected) {
+                    const wasDisconnected = !dbConnected;
+                    dbConnected = true;
+                    banner.classList.add('hidden');
+                    if (wasDisconnected) {
+                        // عادت القاعدة → حمّل البيانات
+                        loadSubs(false);
+                        loadConfigs();
+                    }
+                } else {
+                    dbConnected = false;
+                    banner.classList.remove('hidden');
+                }
+            } catch (err) {
+                dbConnected = false;
+                $('db-banner').classList.remove('hidden');
+            }
+        }
+
+        function startDbStatusPolling() {
+            if (dbStatusTimer) clearInterval(dbStatusTimer);
+            dbStatusTimer = setInterval(checkDbStatus, 10000);
         }
 
         // ═══════════════════════════════════════════════════
@@ -342,8 +384,18 @@
                     allSubs = items;
                     applyFilters();
                 }
+                dbConnected = true;
+                $('db-banner').classList.add('hidden');
             } catch (err) {
-                if (!silent) alert("تعذر تحميل البيانات: " + err.message);
+                if (!silent) {
+                    // خطأ 503 → قاعدة البيانات غير متاحة
+                    if (String(err.message).includes('قاعدة البيانات')) {
+                        dbConnected = false;
+                        $('db-banner').classList.remove('hidden');
+                    } else {
+                        alert("تعذر تحميل البيانات: " + err.message);
+                    }
+                }
             } finally {
                 isRefreshing = false;
                 setTimeout(() => { if (ind) ind.style.transform = "none"; }, 500);
@@ -486,7 +538,6 @@
 
             try {
                 if (isEdit) {
-                    // PUT /api/admin/vpn/subscriptions/{code}
                     await api(`${API_SUBS}/${encodeURIComponent(originalCode)}`, {
                         method: 'PUT',
                         body: JSON.stringify({
@@ -580,7 +631,11 @@
                         <tr><th>ID</th><th>الاسم</th><th>Endpoint</th><th>Address</th><th>Allowed IPs</th><th></th></tr>
                         ${rows || '<tr><td colspan="6" style="text-align:center;padding:20px;">لا توجد إعدادات</td></tr>'}
                     </table>`;
-            } catch (err) { alert("❌ " + err.message); }
+            } catch (err) {
+                if (!String(err.message).includes('قاعدة البيانات')) {
+                    alert("❌ " + err.message);
+                }
+            }
         }
         async function deleteConfig(id) {
             if (!confirm('حذف الإعدادات #' + id + '؟')) return;
@@ -596,22 +651,32 @@
         function startAutoRefresh() {
             stopAutoRefresh();
             autoRefreshTimer = setInterval(() => {
-                if (document.visibilityState === "visible") loadSubs(true);
+                if (document.visibilityState === "visible" && dbConnected) {
+                    loadSubs(true);
+                }
             }, 15000);
         }
         function stopAutoRefresh() {
             if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
         }
         document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible") loadSubs(true);
+            if (document.visibilityState === "visible") {
+                checkDbStatus();
+                if (dbConnected) loadSubs(true);
+            }
         });
 
         // ═══════════════════════════════════════════════════
         //  Init
         // ═══════════════════════════════════════════════════
         document.addEventListener("DOMContentLoaded", () => {
-            loadSubs(false);
-            loadConfigs();
+            checkDbStatus().then(() => {
+                if (dbConnected) {
+                    loadSubs(false);
+                    loadConfigs();
+                }
+            });
+            startDbStatusPolling();
             startAutoRefresh();
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
