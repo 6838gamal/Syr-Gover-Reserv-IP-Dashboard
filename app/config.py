@@ -4,7 +4,11 @@ import os
 
 class Settings:
     # ── قاعدة البيانات ──────────────────────────────────────
-    database_url: str = os.getenv("DATABASE_URL", "")
+    # إن كان DATABASE_URL فارغاً أو غير مضبوط → SQLite محلي.
+    database_url: str = (
+        os.getenv("DATABASE_URL", "").strip()
+        or "sqlite:///./sy_vpn.db"
+    )
 
     # ── التشفير ─────────────────────────────────────────────
     vpn_shared_secret: str = os.getenv("VPN_SHARED_SECRET", "").strip()
