@@ -813,7 +813,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             $('cfgEndpoint').value = parsed.endpoint;
             $('cfgAllowedIps').value = parsed.allowedIps || '0.0.0.0/0, ::/0';
             $('cfgKeepalive').value = parsed.persistentKeepalive;
-            // اسم مقترح من الـ endpoint
             if (!$('cfgName').value) {
                 const host = (parsed.endpoint || '').split(':')[0];
                 $('cfgName').value = host || 'imported';
