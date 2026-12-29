@@ -30,7 +30,7 @@ body {
     color: var(--text);
     display: flex;
     min-height: 100vh;
-    overflow: hidden; /* منع تمرير الصفحة بالكامل */
+    overflow: hidden;
 }
 
 /* ============================================================
@@ -84,6 +84,7 @@ body {
     font-weight: 600;
     font-size: 14px;
     transition: all 0.2s;
+    cursor: pointer;
 }
 .nav-item:hover, .nav-item.active {
     background: var(--primary-light);
@@ -96,7 +97,6 @@ body {
 .nav-item.logout { color: var(--danger); }
 .nav-item.logout:hover { background: var(--danger-light); }
 
-/* خلفية معتمة للقائمة في الجوال */
 .sidebar-overlay {
     display: none;
     position: fixed;
@@ -116,12 +116,13 @@ body {
    ============================================================ */
 .main-content {
     flex: 1;
-    margin-right: 260px; /* إفساح مجال للشريط الجانبي */
+    margin-right: 260px;
     padding: 24px 32px;
     width: calc(100% - 260px);
     display: flex;
     flex-direction: column;
     height: 100vh;
+    overflow-y: auto;
 }
 
 /* الشريط العلوي */
@@ -131,8 +132,9 @@ body {
     align-items: center;
     margin-bottom: 24px;
     flex-shrink: 0;
+    gap: 12px;
+    flex-wrap: wrap;
 }
-/* زر القائمة (مخفي في الديسكتوب) */
 .menu-toggle {
     display: none;
     flex-direction: column;
@@ -154,7 +156,7 @@ body {
 .header-title h1 { font-size: 22px; font-weight: 800; color: var(--primary); }
 .header-title p { font-size: 12px; color: var(--text-muted); }
 
-.user-profile { display: flex; align-items: center; gap: 12px; }
+.user-profile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .user-avatar {
     width: 48px; height: 48px;
     background: var(--primary-light);
@@ -166,6 +168,18 @@ body {
 .user-info { display: flex; flex-direction: column; text-align: left; }
 .greeting { font-size: 12px; color: var(--text-muted); }
 .user-name { font-size: 16px; font-weight: 700; }
+
+#adminKey {
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    min-width: 180px;
+}
+#adminKey:focus { outline: none; border-color: var(--primary); background: #fff; }
 
 /* ============================================================
    البطاقات الإحصائية (Stats)
@@ -285,22 +299,37 @@ body {
     flex-wrap: wrap; gap: 10px;
 }
 .export-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* أزرار عامة (تُستخدم كأزرار حفظ/تحديث/حذف في الإعدادات) */
 .btn-export {
-    display: flex; align-items: center; gap: 6px;
-    background: var(--success-light); color: #166534;
-    border: 1px solid #bbf7d0;
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--primary-light); color: var(--primary);
+    border: 1px solid #c7d2fe;
     padding: 10px 16px; border-radius: 10px;
     font-weight: 700; font-size: 13px; cursor: pointer;
+    font-family: inherit;
+    transition: opacity .15s;
 }
+.btn-export:hover { opacity: .85; }
+.btn-export.danger {
+    background: var(--danger-light); color: var(--danger);
+    border-color: #fecaca;
+}
+.btn-export.success {
+    background: var(--success-light); color: #166534;
+    border-color: #bbf7d0;
+}
+
 .refresh-info {
     display: flex; align-items: center; gap: 8px;
     background: var(--primary-light); color: var(--primary);
     padding: 8px 16px; border-radius: 10px;
     font-size: 13px; font-weight: 600;
+    cursor: pointer;
 }
 
 /* ============================================================
-   الجدول الذكي مع سكرول داخلي (يعرض 5 صفوف)
+   الجدول الذكي مع سكرول داخلي
    ============================================================ */
 .table-responsive {
     background: #fff;
@@ -308,9 +337,9 @@ body {
     box-shadow: var(--shadow);
     border: 1px solid var(--border);
     margin-bottom: 24px;
-    overflow: auto; /* تفعيل السكرول */
-    flex-grow: 1; /* ليتمدد في المساحة المتاحة */
-    max-height: 420px; /* الارتفاع التقريبي لـ 5 صفوف + الرأس */
+    overflow: auto;
+    flex-grow: 1;
+    max-height: 420px;
     position: relative;
 }
 
@@ -318,7 +347,7 @@ body {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    min-width: 900px; /* لضمان عدم انضغاط الأعمدة */
+    min-width: 900px;
 }
 
 .data-table th {
@@ -328,7 +357,7 @@ body {
     font-size: 14px;
     font-weight: 600;
     text-align: right;
-    position: sticky; /* تثبيت الرأس أثناء السكرول */
+    position: sticky;
     top: 0;
     z-index: 10;
     white-space: nowrap;
@@ -346,22 +375,10 @@ body {
 .data-table tr:last-child td { border-bottom: none; }
 .data-table tr:hover td { background: #f8fafc; }
 
-/* شريط تمرير مخصص وأنيق */
-.table-responsive::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-.table-responsive::-webkit-scrollbar-track {
-    background: #f1f5f9;
-    border-radius: 4px;
-}
-.table-responsive::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 4px;
-}
-.table-responsive::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
-}
+.table-responsive::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-responsive::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+.table-responsive::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.table-responsive::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
 .status-badge {
     display: inline-flex; align-items: center; gap: 6px;
@@ -387,6 +404,34 @@ body {
     flex-shrink: 0;
 }
 .page-info { font-size: 14px; color: var(--text-muted); font-weight: 600; }
+
+/* ============================================================
+   نموذج إعدادات WireGuard (grid)
+   ============================================================ */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.grid label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+}
+.grid input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text);
+}
+.grid input:focus { outline: none; border-color: var(--primary); background: #fff; }
 
 /* ============================================================
    النافذة المنبثقة (Modal)
@@ -437,36 +482,6 @@ body {
     border-radius: 10px; padding: 0 16px; cursor: pointer; font-size: 18px;
 }
 
-.user-picker-box { position: relative; display: flex; }
-.user-picker-box input { flex: 1; padding-left: 40px; }
-.user-clear {
-    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
-    background: none; border: none; color: var(--danger); font-size: 16px; cursor: pointer;
-}
-.user-dropdown {
-    position: absolute; top: 100%; left: 0; right: 0;
-    background: #fff; border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: var(--shadow-lg); max-height: 200px; overflow-y: auto; z-index: 10; margin-top: 4px;
-}
-.user-dropdown.hidden { display: none; }
-.user-item {
-    padding: 10px 16px; cursor: pointer; border-bottom: 1px solid var(--border);
-    display: flex; justify-content: space-between; font-size: 13px;
-}
-.user-item:hover { background: var(--primary-light); }
-.user-item .user-name { font-family: monospace; font-weight: 700; }
-.user-item .user-ip { font-size: 11px; color: var(--text-muted); }
-
-.user-details-card {
-    margin-top: 10px; padding: 12px; background: #f8fafc;
-    border-radius: 10px; border: 1px dashed var(--border);
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-}
-.user-details-card.hidden { display: none; }
-.detail-item { display: flex; justify-content: space-between; font-size: 12px; }
-.detail-label { color: var(--text-muted); }
-.detail-value { font-weight: 700; }
-
 .modal-footer {
     display: flex; justify-content: flex-end; gap: 12px; padding: 20px 24px;
     border-top: 1px solid var(--border);
@@ -474,21 +489,14 @@ body {
 .btn-cancel {
     padding: 12px 24px; background: #f1f5f9; color: var(--text-muted);
     border: none; border-radius: 10px; font-weight: 700; cursor: pointer;
+    font-family: inherit;
 }
 .btn-save {
     padding: 12px 32px; background: var(--primary); color: #fff;
     border: none; border-radius: 10px; font-weight: 700; cursor: pointer;
     box-shadow: 0 4px 12px rgba(30, 75, 207, 0.3);
+    font-family: inherit;
 }
-
-.copy-toast {
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
-    background: #111827; color: #fff; padding: 10px 18px; border-radius: 10px;
-    font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none;
-    transition: all 0.2s; z-index: 10000; text-align: center;
-}
-.copy-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-.copy-toast.error { background: #b91c1c; }
 
 /* ============================================================
    التجاوب مع الشاشات (Responsive)
@@ -499,25 +507,20 @@ body {
 }
 
 @media (max-width: 768px) {
-    body { overflow-y: auto; } /* إعادة التمرير للصفحة في الجوال */
-    .sidebar {
-        transform: translateX(100%); /* إخفاء القائمة لليمين */
-    }
-    .sidebar.active {
-        transform: translateX(0); /* إظهار القائمة */
-    }
-    
-    .main-content { 
-        margin-right: 0; 
-        width: 100%; 
-        padding: 12px 12px 20px; 
+    body { overflow-y: auto; }
+    .sidebar { transform: translateX(100%); }
+    .sidebar.active { transform: translateX(0); }
+
+    .main-content {
+        margin-right: 0;
+        width: 100%;
+        padding: 12px 12px 20px;
         height: auto;
         min-height: 100vh;
     }
 
-    /* زر القائمة (البرجر) */
     .menu-toggle { display: flex; }
-    
+
     .top-header {
         background: var(--primary);
         padding: 12px 16px;
@@ -534,7 +537,8 @@ body {
     .header-title p { color: #a5b4fc; font-size: 11px; }
     .user-profile { flex-direction: row-reverse; }
     .user-avatar { width: 36px; height: 36px; font-size: 18px; background: rgba(255,255,255,0.2); color: #fff; }
-    .user-info { text-align: right; display: none; /* إخفاء الاسم لتوفير مساحة */ }
+    .user-info { text-align: right; display: none; }
+    #adminKey { min-width: 120px; font-size: 12px; padding: 6px 8px; }
 
     .stats-grid { gap: 8px; margin-bottom: 16px; }
     .stat-card { padding: 10px; flex-direction: column; text-align: center; gap: 4px; }
@@ -543,21 +547,19 @@ body {
     .stat-label { font-size: 10px; }
 
     .btn-add-main { padding: 12px; font-size: 15px; margin-bottom: 16px; }
-    
+
     .filter-section { padding: 12px; margin-bottom: 16px; }
-    .filter-header { display: none; /* إخفاء العنوان لتوفير مساحة */ }
+    .filter-header { display: none; }
     .search-bar input { padding: 10px 36px 10px 12px; font-size: 13px; }
     .pill { padding: 6px 12px; font-size: 11px; }
-    
+
     .action-row { flex-direction: column-reverse; gap: 10px; align-items: stretch; }
     .export-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn-export { justify-content: center; padding: 8px; font-size: 12px; }
-    .btn-export:nth-child(3) { grid-column: 1 / -1; } /* زر تصدير المحدد بعرض كامل */
     .refresh-info { justify-content: center; font-size: 12px; }
 
-    /* الجدول في الجوال (التمرير يعمل، ويعرض 5 صفوف) */
     .table-responsive {
-        max-height: 350px; /* عرض 4-5 صفوف */
+        max-height: 350px;
         border-radius: 12px;
     }
     .data-table th, .data-table td {
