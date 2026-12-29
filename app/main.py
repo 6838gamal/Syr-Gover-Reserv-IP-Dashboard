@@ -7,13 +7,16 @@ SY VPN Server — FastAPI
 - /health          → حالة الخادم + قاعدة البيانات
 """
 import os
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from . import database
+from .database import get_db
 from .routers import mobile, admin
 from .config import settings
 
@@ -108,3 +111,86 @@ def db_status():
         "connected": ok,
         "error": err,
     }
+
+
+# ═══════════════════════════════════════════════════════════
+#  ⚠️ نقطة مؤقتة — احذفها بعد الترحيل
+# ═══════════════════════════════════════════════════════════
+@app.post("/api/admin/db/migrate-device-id")
+def migrate_device_id(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """
+    ⚠️ للتطوير فقط — احذفها بعد الاستخدام.
+
+    ترحيل جدول vpn_subscriptions من الشكل القديم (code مفتاح أساسي)
+    إلى الشكل الجديد (device_id مفتاح أساسي، code nullable).
+
+    الطريقة:
+    1. احذف الجدول القديم (DROP TABLE)
+    2. أعد تشغيل الخادم → init_db() يُنشئ الجدول الجديد
+
+    تتطلب X-Admin-Key في الهيدر.
+    """
+    # تحقق من مفتاح الإدارة
+    admin_key = request.headers.get("X-Admin-Key")
+    if settings.admin_api_key and admin_key != settings.admin_api_key:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid or missing X-Admin-Key"},
+        )
+
+    try:
+        # احذف الجدول القديم
+        db.execute(text("DROP TABLE IF EXISTS vpn_subscriptions CASCADE"))
+        db.commit()
+        return {
+            "ok": True,
+            "message": "✅ تم حذف جدول vpn_subscriptions — أعد نشر الخادم (أو أعد تشغيله) ليُنشئ الجدول الجديد",
+            "next_step": "أعد نشر الخادم على Render → init_db() سيُنشئ الجدول بالشكل الجديد",
+        }
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "error": str(e)},
+        )
+
+
+@app.post("/api/admin/db/recreate-subscriptions")
+def recreate_subscriptions(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """
+    ⚠️ للتطوير فقط — احذفها بعد الاستخدام.
+
+    يحذف جدول vpn_subscriptions ثم يُعيد إنشاءه فوراً (بدون إعادة نشر).
+    مفيد إذا كنت تريد الترحيل بسرعة.
+    """
+    admin_key = request.headers.get("X-Admin-Key")
+    if settings.admin_api_key and admin_key != settings.admin_api_key:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid or missing X-Admin-Key"},
+        )
+
+    try:
+        # 1) احذف الجدول القديم
+        db.execute(text("DROP TABLE IF EXISTS vpn_subscriptions CASCADE"))
+        db.commit()
+
+        # 2) أعد إنشاء الجداول من models.py
+        from . import models  # noqa: F401
+        eng = database.get_engine()
+        database.Base.metadata.create_all(bind=eng)
+
+        return {
+            "ok": True,
+            "message": "✅ تم حذف الجدول وإعادة إنشائه بالشكل الجديد",
+        }
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"ok": False, "error": str(e)},
+        )
