@@ -624,3 +624,51 @@ body {
     }
     .db-banner-retry { font-size: 11px; padding: 5px 10px; }
 }
+
+
+
+/* ============================================================
+   زر العرض + تفاصيل الكود
+   ============================================================ */
+.btn-view {
+    background: var(--primary-light);
+    color: var(--primary);
+}
+
+.detail-section-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--primary);
+    margin: 16px 0 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+}
+.detail-section-title:first-child { margin-top: 0; }
+
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--border);
+    font-size: 13px;
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-label {
+    color: var(--text-muted);
+    font-weight: 600;
+    flex-shrink: 0;
+}
+.detail-value {
+    font-weight: 700;
+    color: var(--text);
+    text-align: left;
+    direction: ltr;
+    word-break: break-all;
+    max-width: 60%;
+}
+.detail-value.mono {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+}
