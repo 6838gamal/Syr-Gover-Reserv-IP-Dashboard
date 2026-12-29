@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 class SubscriptionStatusResponse(BaseModel):
     status: str
+    code: Optional[str] = None          # ✅ كود الاشتراك (يُرسل عند الموافقة)
     message: str = ""
     approvedAt: Optional[str] = None
     expiresAt: Optional[str] = None
@@ -72,7 +73,9 @@ class ConfigOut(BaseModel):
 # ═══════════════════════════════════════════════════════════
 
 class SubscriptionCreate(BaseModel):
-    code: str = Field(..., min_length=1, max_length=64)
+    """إنشاء/تحديث جهاز — المدير يُدخل device_id (مطلوب) و code (اختياري)."""
+    device_id: str = Field(..., min_length=1, max_length=64)
+    code: Optional[str] = Field(default=None, max_length=64)
     config_id: Optional[int] = None
     status: str = Field(default="pending", pattern="^(pending|approved|rejected)$")
     expires_at: Optional[str] = None
@@ -80,7 +83,8 @@ class SubscriptionCreate(BaseModel):
 
 
 class SubscriptionUpdate(BaseModel):
-    """تحديث كود اشتراك — كل الحقول اختيارية."""
+    """تحديث جهاز — كل الحقول اختيارية."""
+    code: Optional[str] = Field(default=None, max_length=64)
     config_id: Optional[int] = None
     status: Optional[str] = Field(
         default=None,
@@ -91,7 +95,8 @@ class SubscriptionUpdate(BaseModel):
 
 
 class SubscriptionOut(BaseModel):
-    code: str
+    device_id: str
+    code: Optional[str]
     status: str
     config_id: Optional[int]
     requested_at: Optional[datetime]
