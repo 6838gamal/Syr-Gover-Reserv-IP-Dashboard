@@ -1,117 +1,94 @@
-from pydantic import BaseModel, Field, ConfigDict
+"""Pydantic schemas — الطلبات والاستجابات."""
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional
 
-
-class SubscriptionBase(BaseModel):
-    code: str = Field(..., description="كود الاشتراك (المفتاح الأساسي)")
-    plan_label: str = Field(default="اشتراك مفعل")
-    is_subscribed: bool = True
-    is_active: bool = True
-    is_trial: bool = False
-    is_lifetime: bool = False
-    duration_minutes: int = 43200
-    max_contacts: Optional[int] = None
-    used_contacts: int = 0
-    bound_user_id: Optional[str] = None
-    bound_ip: Optional[str] = None
-
-    # ✨ جديد
-    user_fullname: Optional[str] = Field(default=None, max_length=120)
-
-    activated_at: Optional[int] = None
-    expires_at: Optional[int] = None
-    notes: str = ""
-
-    device_id: Optional[str] = ""
-    android_id: Optional[str] = None
-    install_uuid: Optional[str] = None
-    public_ip: Optional[str] = None
-    local_ip: Optional[str] = None
-    location_info: Optional[str] = None
-    device_model: Optional[str] = None
-    os_version: Optional[str] = None
-    network_type: Optional[str] = None
-
-    saved_contacts_count: int = 0
-    free_contacts_used: int = 0
-    free_contacts_limit: int = 100
-    free_tier_exhausted: bool = False
-    app_version: Optional[str] = "1.0"
-    first_seen: Optional[datetime] = None
-    last_seen: Optional[datetime] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    last_used_user_id: Optional[str] = None
-
-
-class SubscriptionCreate(SubscriptionBase):
-    pass
-
-
-class SubscriptionUpdate(BaseModel):
-    plan_label: Optional[str] = None
-    is_subscribed: Optional[bool] = None
-    is_active: Optional[bool] = None
-    is_trial: Optional[bool] = None
-    is_lifetime: Optional[bool] = None
-    duration_minutes: Optional[int] = None
-    max_contacts: Optional[int] = None
-    used_contacts: Optional[int] = None
-    bound_user_id: Optional[str] = None
-    bound_ip: Optional[str] = None
-    user_fullname: Optional[str] = None   # ✨
-    activated_at: Optional[int] = None
-    expires_at: Optional[int] = None
-    notes: Optional[str] = None
-    device_id: Optional[str] = None
-    android_id: Optional[str] = None
-    install_uuid: Optional[str] = None
-    public_ip: Optional[str] = None
-    local_ip: Optional[str] = None
-    location_info: Optional[str] = None
-    device_model: Optional[str] = None
-    os_version: Optional[str] = None
-    network_type: Optional[str] = None
-    app_version: Optional[str] = None
-
-
-class SubscriptionResponse(SubscriptionBase):
-    model_config = ConfigDict(from_attributes=True)
+from pydantic import BaseModel, Field
 
 
 # ═══════════════════════════════════════════════════════════
-# ✨ جهات الاتصال
+#  Mobile API
 # ═══════════════════════════════════════════════════════════
 
-class ContactItem(BaseModel):
-    id: Optional[int] = None
+class SubscriptionStatusResponse(BaseModel):
+    status: str
+    message: str = ""
+    approvedAt: Optional[str] = None
+    expiresAt: Optional[str] = None
+
+
+class ConfigResponse(BaseModel):
+    ciphertext: str
+    iv: str
+
+
+# ═══════════════════════════════════════════════════════════
+#  Admin API — Configs
+# ═══════════════════════════════════════════════════════════
+
+class ConfigCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    private_key: str = Field(..., min_length=1)
+    address: str = Field(..., min_length=1)
+    dns: str = Field(default="1.1.1.1")
+    mtu: int = Field(default=1280, ge=576, le=1500)
+    peer_public_key: str = Field(..., min_length=1)
+    endpoint: str = Field(..., min_length=1)
+    allowed_ips: str = Field(default="0.0.0.0/0, ::/0")
+    persistent_keepalive: int = Field(default=25, ge=0, le=65535)
+
+
+class ConfigUpdate(BaseModel):
     name: Optional[str] = None
-    phone: Optional[str] = None
-    email: Optional[str] = None
-    notes: Optional[str] = None
-    saved_at: Optional[datetime] = None
+    private_key: Optional[str] = None
+    address: Optional[str] = None
+    dns: Optional[str] = None
+    mtu: Optional[int] = None
+    peer_public_key: Optional[str] = None
+    endpoint: Optional[str] = None
+    allowed_ips: Optional[str] = None
+    persistent_keepalive: Optional[int] = None
 
 
-class ContactCreate(BaseModel):
-    name: Optional[str] = Field(default=None, max_length=120)
-    phone: Optional[str] = Field(default=None, max_length=40)
-    email: Optional[str] = Field(default=None, max_length=120)
-    notes: Optional[str] = None
+class ConfigOut(BaseModel):
+    id: int
+    name: str
+    private_key: str
+    address: str
+    dns: str
+    mtu: int
+    peer_public_key: str
+    endpoint: str
+    allowed_ips: str
+    persistent_keepalive: int
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
 
 
-class ContactBulkCreate(BaseModel):
-    """رفع دفعة جهات اتصال من التطبيق."""
-    contacts: List[ContactCreate]
+# ═══════════════════════════════════════════════════════════
+#  Admin API — Subscriptions
+# ═══════════════════════════════════════════════════════════
+
+class SubscriptionCreate(BaseModel):
+    code: str = Field(..., min_length=1, max_length=64)
+    config_id: Optional[int] = None
+    status: str = Field(default="pending", pattern="^(pending|approved|rejected)$")
+    expires_at: Optional[str] = None
+    message: str = ""
 
 
-class ContactsResponse(BaseModel):
-    device_id: str
-    count: int
-    contacts: List[ContactItem] = []
+class SubscriptionOut(BaseModel):
+    code: str
+    status: str
+    config_id: Optional[int]
+    requested_at: Optional[datetime]
+    approved_at: Optional[datetime]
+    expires_at: Optional[datetime]
+    message: str
+    created_at: datetime
+    updated_at: datetime
 
-
-class ExportRequest(BaseModel):
-    format: str = Field(default="csv", pattern="^(csv|xlsx)$")
-    codes: Optional[List[str]] = None
-    include_contacts: bool = False
+    class Config:
+        from_attributes = True
