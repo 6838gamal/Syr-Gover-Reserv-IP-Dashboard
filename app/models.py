@@ -52,10 +52,15 @@ class VpnConfig(Base):
 
 
 class VpnSubscription(Base):
-    """أكواد الاشتراك — كل كود مرتبط بإعدادات (اختياري) وحالة."""
+    """أجهزة مسجّلة — كل جهاز له device_id فريد، وكود اشتراك (code) يُولّد عند الموافقة."""
     __tablename__ = "vpn_subscriptions"
 
-    code = Column(String(64), primary_key=True)
+    # ✅ معرّف الجهاز — يُرسله التطبيق تلقائياً (المفتاح الأساسي)
+    device_id = Column(String(64), primary_key=True)
+
+    # ✅ كود الاشتراك — يُولّده المدير عند الموافقة (فريد، لكن nullable)
+    code = Column(String(64), unique=True, index=True, nullable=True)
+
     config_id = Column(Integer, ForeignKey("vpn_configs.id", ondelete="SET NULL"), nullable=True)
     status = Column(String(32), nullable=False, default="pending")
     requested_at = Column(DateTime, nullable=True)
