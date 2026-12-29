@@ -27,6 +27,7 @@
         <nav class="sidebar-nav">
             <a href="#" class="nav-item active"><span class="nav-icon">🔑</span><span>أكواد الاشتراك</span></a>
             <a href="#" class="nav-item" onclick="scrollToConfigs()"><span class="nav-icon">⚙️</span><span>إعدادات WireGuard</span></a>
+            <a href="#" class="nav-item" onclick="scrollToImport()"><span class="nav-icon">📥</span><span>استيراد .conf</span></a>
         </nav>
         <div class="sidebar-footer">
             <a href="#" class="nav-item logout" onclick="clearAdminKey()"><span class="nav-icon">🚪</span><span>مسح المفتاح</span></a>
@@ -163,6 +164,33 @@
             <div id="configsList"></div>
         </section>
 
+        <!-- ══════════ استيراد .conf ══════════ -->
+        <section class="filter-section" id="import-section" style="margin-top:32px;">
+            <div class="filter-header">
+                <h3>استيراد ملف .conf</h3>
+                <span class="icon-gear">📥</span>
+            </div>
+            <div class="form-group full-width">
+                <label>الصق محتوى .conf هنا</label>
+                <textarea id="conf-paste" rows="8" placeholder="[Interface]
+PrivateKey = ...
+Address = 10.0.0.2/32
+DNS = 1.1.1.1
+MTU = 1280
+
+[Peer]
+PublicKey = ...
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textarea>
+            </div>
+            <div class="action-row" style="margin-top:12px;">
+                <input type="file" id="conf-file" accept=".conf,.txt" style="display:none" onchange="handleConfFile(this)">
+                <button class="btn-export" onclick="document.getElementById('conf-file').click()">📂 رفع ملف .conf</button>
+                <button class="btn-export" onclick="parseConfPaste()">🔍 تحليل المحتوى</button>
+            </div>
+        </section>
+
     </main>
 
     <!-- الخلفية المعتمة -->
@@ -221,6 +249,20 @@
         </div>
     </div>
 
+    <!-- نافذة تفاصيل الكود -->
+    <div class="modal-overlay hidden" id="details-overlay" onclick="closeDetails(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2>تفاصيل الكود</h2>
+                <button class="close-btn" type="button" onclick="closeDetails()">✖</button>
+            </div>
+            <div id="details-content" style="padding: 24px;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn-cancel" onclick="closeDetails()">إغلاق ✖</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // ═══════════════════════════════════════════════════
         //  الحالة
@@ -230,6 +272,7 @@
         const API_DB_STATUS = "/api/db-status";
         let ADMIN_KEY = localStorage.getItem('vpn_admin_key') || '';
         let allSubs = [];
+        let allConfigs = [];
         let filteredSubs = [];
         let currentFilter = 'all';
         let currentSearch = "";
@@ -248,8 +291,10 @@
         function saveKey() {
             ADMIN_KEY = $('adminKey').value.trim();
             localStorage.setItem('vpn_admin_key', ADMIN_KEY);
-            loadSubs(false);
-            loadConfigs();
+            if (ADMIN_KEY) {
+                loadSubs(false);
+                loadConfigs();
+            }
         }
         function clearAdminKey() {
             localStorage.removeItem('vpn_admin_key');
@@ -288,8 +333,7 @@
                     const wasDisconnected = !dbConnected;
                     dbConnected = true;
                     banner.classList.add('hidden');
-                    if (wasDisconnected) {
-                        // عادت القاعدة → حمّل البيانات
+                    if (wasDisconnected && ADMIN_KEY) {
                         loadSubs(false);
                         loadConfigs();
                     }
@@ -317,6 +361,9 @@
         }
         function scrollToConfigs() {
             $('configs-section').scrollIntoView({ behavior: 'smooth' });
+        }
+        function scrollToImport() {
+            $('import-section').scrollIntoView({ behavior: 'smooth' });
         }
 
         // ═══════════════════════════════════════════════════
@@ -366,6 +413,9 @@
             if (s.status === 'approved' && isExpired(s)) return 'expired';
             return s.status || 'pending';
         }
+        function getConfigById(id) {
+            return allConfigs.find(c => c.id === id);
+        }
 
         // ═══════════════════════════════════════════════════
         //  تحميل الأكواد
@@ -388,10 +438,12 @@
                 $('db-banner').classList.add('hidden');
             } catch (err) {
                 if (!silent) {
-                    // خطأ 503 → قاعدة البيانات غير متاحة
-                    if (String(err.message).includes('قاعدة البيانات')) {
+                    const msg = String(err.message);
+                    if (msg.includes('قاعدة البيانات')) {
                         dbConnected = false;
                         $('db-banner').classList.remove('hidden');
+                    } else if (msg.includes('X-Admin-Key') || msg.includes('401')) {
+                        console.warn("يجب إدخال ADMIN_API_KEY في الأعلى");
                     } else {
                         alert("تعذر تحميل البيانات: " + err.message);
                     }
@@ -459,6 +511,7 @@
                     <td>${s.message || '—'}</td>
                     <td>
                         <div class="action-btns">
+                            <button class="btn-view" onclick="viewDetails('${s.code}')" title="تفاصيل">👁️</button>
                             ${st !== 'approved' ? `<button class="btn-edit" onclick="approveSub('${s.code}')" title="موافقة">✅</button>` : ''}
                             ${st !== 'rejected' ? `<button class="btn-delete" onclick="rejectSub('${s.code}')" title="رفض">🚫</button>` : ''}
                             <button class="btn-edit" onclick="editSub('${s.code}')" title="تعديل">✏️</button>
@@ -487,6 +540,73 @@
 
         function updatePagination() {
             $('page-info').textContent = `إظهار ${filteredSubs.length} من إجمالي ${allSubs.length} كود`;
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  عرض التفاصيل
+        // ═══════════════════════════════════════════════════
+        function viewDetails(code) {
+            const s = allSubs.find(x => x.code === code);
+            if (!s) return;
+
+            const cfg = s.config_id ? getConfigById(s.config_id) : null;
+            const st = effectiveStatus(s);
+
+            const statusText = {
+                'approved': '✅ مفعّل',
+                'pending': '⏳ بانتظار الموافقة',
+                'rejected': '🚫 مرفوض',
+                'expired': '⏰ منتهي',
+            }[st] || st;
+
+            const row = (label, value, mono = false) => `
+                <div class="detail-row">
+                    <span class="detail-label">${label}</span>
+                    <span class="detail-value ${mono ? 'mono' : ''}">${value ?? '—'}</span>
+                </div>`;
+
+            let html = `
+                <h3 class="detail-section-title">🔑 كود الاشتراك</h3>
+                ${row('الكود', s.code, true)}
+                ${row('الحالة', statusText)}
+                ${row('المعرّف (Config ID)', s.config_id ?? '—', true)}
+                ${row('تاريخ الإنشاء', fmtDate(s.created_at))}
+                ${row('تاريخ الموافقة', fmtDate(s.approved_at))}
+                ${row('تاريخ الانتهاء', fmtDate(s.expires_at))}
+                ${row('الرسالة', s.message || '—')}
+            `;
+
+            if (cfg) {
+                html += `
+                    <h3 class="detail-section-title">⚙️ تفاصيل الاتصال</h3>
+                    ${row('اسم الإعدادات', cfg.name)}
+                    ${row('Endpoint', cfg.endpoint, true)}
+                    ${row('Address', cfg.address, true)}
+                    ${row('DNS', cfg.dns, true)}
+                    ${row('MTU', cfg.mtu, true)}
+                    ${row('Allowed IPs', cfg.allowed_ips, true)}
+                    ${row('Keepalive', cfg.persistent_keepalive + 's', true)}
+                    ${row('Peer Public Key', cfg.peer_public_key, true)}
+                `;
+            } else if (s.config_id) {
+                html += `
+                    <h3 class="detail-section-title">⚙️ تفاصيل الاتصال</h3>
+                    <p style="color:var(--text-muted);">⚠️ الإعدادات #${s.config_id} غير موجودة</p>
+                `;
+            } else {
+                html += `
+                    <h3 class="detail-section-title">⚙️ تفاصيل الاتصال</h3>
+                    <p style="color:var(--text-muted);">لا توجد إعدادات مرتبطة بهذا الكود.</p>
+                `;
+            }
+
+            $('details-content').innerHTML = html;
+            $('details-overlay').classList.remove('hidden');
+        }
+
+        function closeDetails(e) {
+            if (e && e.target !== e.currentTarget) return;
+            $('details-overlay').classList.add('hidden');
         }
 
         // ═══════════════════════════════════════════════════
@@ -617,6 +737,7 @@
             try {
                 const data = await api(API_CFGS);
                 const items = data.items || [];
+                allConfigs = items;
                 const rows = items.map(c => `
                     <tr>
                         <td>${c.id}</td>
@@ -632,7 +753,10 @@
                         ${rows || '<tr><td colspan="6" style="text-align:center;padding:20px;">لا توجد إعدادات</td></tr>'}
                     </table>`;
             } catch (err) {
-                if (!String(err.message).includes('قاعدة البيانات')) {
+                const msg = String(err.message);
+                if (msg.includes('X-Admin-Key') || msg.includes('401')) {
+                    console.warn("يجب إدخال ADMIN_API_KEY في الأعلى");
+                } else if (!msg.includes('قاعدة البيانات')) {
                     alert("❌ " + err.message);
                 }
             }
@@ -646,12 +770,92 @@
         }
 
         // ═══════════════════════════════════════════════════
+        //  استيراد .conf
+        // ═══════════════════════════════════════════════════
+        function parseConf(text) {
+            const result = {
+                privateKey: '', address: '', dns: '', mtu: 1280,
+                peerPublicKey: '', endpoint: '', allowedIps: '', persistentKeepalive: 25,
+            };
+            let inPeer = false;
+            for (const raw of text.split('\n')) {
+                const line = raw.trim();
+                if (!line || line.startsWith('#')) continue;
+                if (line.startsWith('[')) {
+                    inPeer = line.toLowerCase() === '[peer]';
+                    continue;
+                }
+                const idx = line.indexOf('=');
+                if (idx === -1) continue;
+                const k = line.substring(0, idx).trim().toLowerCase();
+                const v = line.substring(idx + 1).trim();
+                if (!inPeer) {
+                    if (k === 'privatekey') result.privateKey = v;
+                    else if (k === 'address') result.address = v;
+                    else if (k === 'dns') result.dns = v;
+                    else if (k === 'mtu') result.mtu = parseInt(v) || 1280;
+                } else {
+                    if (k === 'publickey') result.peerPublicKey = v;
+                    else if (k === 'endpoint') result.endpoint = v;
+                    else if (k === 'allowedips') result.allowedIps = v;
+                    else if (k === 'persistentkeepalive') result.persistentKeepalive = parseInt(v) || 25;
+                }
+            }
+            return result;
+        }
+
+        function fillConfigForm(parsed) {
+            $('cfgPrivateKey').value = parsed.privateKey;
+            $('cfgAddress').value = parsed.address;
+            $('cfgDns').value = parsed.dns || '1.1.1.1';
+            $('cfgMtu').value = parsed.mtu;
+            $('cfgPeerPublicKey').value = parsed.peerPublicKey;
+            $('cfgEndpoint').value = parsed.endpoint;
+            $('cfgAllowedIps').value = parsed.allowedIps || '0.0.0.0/0, ::/0';
+            $('cfgKeepalive').value = parsed.persistentKeepalive;
+            // اسم مقترح من الـ endpoint
+            if (!$('cfgName').value) {
+                const host = (parsed.endpoint || '').split(':')[0];
+                $('cfgName').value = host || 'imported';
+            }
+            scrollToConfigs();
+        }
+
+        function parseConfPaste() {
+            const text = $('conf-paste').value.trim();
+            if (!text) return alert("❌ الصق محتوى .conf أولاً");
+            try {
+                const parsed = parseConf(text);
+                if (!parsed.privateKey || !parsed.peerPublicKey || !parsed.endpoint) {
+                    return alert("❌ الملف غير صالح — تأكد من وجود PrivateKey و PublicKey و Endpoint");
+                }
+                fillConfigForm(parsed);
+                alert("✅ تم تحليل الملف — راجع الحقول ثم اضغط حفظ الإعدادات");
+            } catch (e) {
+                alert("❌ فشل التحليل: " + e.message);
+            }
+        }
+
+        function handleConfFile(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                $('conf-paste').value = e.target.result;
+                parseConfPaste();
+            };
+            reader.onerror = () => alert("❌ فشل قراءة الملف");
+            reader.readAsText(file);
+            input.value = '';
+        }
+
+        // ═══════════════════════════════════════════════════
         //  التحديث التلقائي
         // ═══════════════════════════════════════════════════
         function startAutoRefresh() {
             stopAutoRefresh();
             autoRefreshTimer = setInterval(() => {
-                if (document.visibilityState === "visible" && dbConnected) {
+                if (document.visibilityState === "visible" && dbConnected && ADMIN_KEY) {
                     loadSubs(true);
                 }
             }, 15000);
@@ -662,7 +866,7 @@
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") {
                 checkDbStatus();
-                if (dbConnected) loadSubs(true);
+                if (dbConnected && ADMIN_KEY) loadSubs(true);
             }
         });
 
@@ -671,7 +875,7 @@
         // ═══════════════════════════════════════════════════
         document.addEventListener("DOMContentLoaded", () => {
             checkDbStatus().then(() => {
-                if (dbConnected) {
+                if (dbConnected && ADMIN_KEY) {
                     loadSubs(false);
                     loadConfigs();
                 }
@@ -681,7 +885,9 @@
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
                     closeSubModal();
-                    if ($('modal-overlay').classList.contains('hidden')) {
+                    closeDetails();
+                    if ($('modal-overlay').classList.contains('hidden') &&
+                        $('details-overlay').classList.contains('hidden')) {
                         $('sidebar').classList.remove('active');
                         $('sidebar-overlay').classList.remove('active');
                     }
