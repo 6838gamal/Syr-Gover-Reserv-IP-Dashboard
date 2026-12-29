@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import database
 from .routers import mobile, admin
+from .config import settings
 
 
 app = FastAPI(title="SY VPN Server")
@@ -69,7 +70,17 @@ def on_startup():
 
 @app.get("/", response_class=HTMLResponse)
 def root(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    """
+    يعرض لوحة الإدارة مع حقن ADMIN_API_KEY في <meta> تلقائياً.
+    هذا آمن لأن اللوحة على خادمك الخاص (Render) — وليست تطبيقاً عاماً.
+    """
+    return templates.TemplateResponse(
+        "index.html",
+        {
+            "request": request,
+            "admin_key": settings.admin_api_key or "",
+        },
+    )
 
 
 @app.get("/health")
