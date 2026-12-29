@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
+    <meta name="admin-key" content="{{ admin_key }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>SY VPN — لوحة الإدارة</title>
     <link rel="stylesheet" href="/static/style.css">
@@ -285,7 +286,11 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         const API_SUBS = "/api/admin/vpn/subscriptions";
         const API_CFGS = "/api/admin/vpn/configs";
         const API_DB_STATUS = "/api/db-status";
-        let ADMIN_KEY = localStorage.getItem('vpn_admin_key') || '';
+
+        // ✅ اقرأ المفتاح من <meta> (يُحقنه الخادم تلقائياً)
+        const metaKey = document.querySelector('meta[name="admin-key"]')?.content || '';
+        let ADMIN_KEY = localStorage.getItem('vpn_admin_key') || metaKey || '';
+
         let allSubs = [];
         let allConfigs = [];
         let filteredSubs = [];
@@ -471,7 +476,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                             </td>
                         </tr>`;
                     $('page-info').textContent = "بانتظار مفتاح الإدارة";
-                    updateStats(); // صفّر الإحصائيات
+                    updateStats();
                 }
                 return;
             }
@@ -498,7 +503,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                         dbConnected = false;
                         $('db-banner').classList.remove('hidden');
                     } else if (msg.includes('X-Admin-Key') || msg.includes('401') || msg.includes('Invalid or missing')) {
-                        // ✅ مفتاح خاطئ — أظهر رسالة واضحة
                         $('subs-table-body').innerHTML = `
                             <tr>
                                 <td colspan="8">
@@ -883,7 +887,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             } catch (err) { alert("❌ " + err.message); }
         }
         async function loadConfigs() {
-            if (!ADMIN_KEY) return; // لا تحميل بدون مفتاح
+            if (!ADMIN_KEY) return;
             try {
                 const data = await api(API_CFGS);
                 const items = data.items || [];
@@ -1035,8 +1039,13 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         //  Init
         // ═══════════════════════════════════════════════════
         document.addEventListener("DOMContentLoaded", () => {
+            // ✅ إذا وُجد مفتاح من الخادم، احفظه في localStorage تلقائياً
+            if (metaKey && !localStorage.getItem('vpn_admin_key')) {
+                localStorage.setItem('vpn_admin_key', metaKey);
+                ADMIN_KEY = metaKey;
+                $('adminKey').value = metaKey;
+            }
             checkDbStatus().then(() => {
-                // ✅ استدعِ loadSubs دائماً — ستُظهر رسالة "أدخل المفتاح" إن لم يوجد
                 loadSubs(false);
                 if (dbConnected && ADMIN_KEY) {
                     loadConfigs();
