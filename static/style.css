@@ -672,3 +672,110 @@ body {
     font-family: 'Courier New', monospace;
     font-size: 12px;
 }
+
+
+
+/* ============================================================
+   الحالات الفارغة (Empty States)
+   ============================================================ */
+.empty-state {
+    text-align: center;
+    padding: 48px 20px;
+}
+.empty-icon {
+    font-size: 56px;
+    margin-bottom: 12px;
+    opacity: 0.7;
+    line-height: 1;
+}
+.empty-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text);
+    margin-bottom: 6px;
+}
+.empty-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+    max-width: 420px;
+    margin: 0 auto;
+    line-height: 1.6;
+}
+
+/* داخل الجدول: خلية الحالة الفارغة */
+.data-table td .empty-state {
+    padding: 36px 20px;
+}
+.data-table td .empty-icon {
+    font-size: 44px;
+}
+
+/* ============================================================
+   شرائح المدة السريعة (Duration Pills)
+   ============================================================ */
+.duration-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.duration-pills .pill {
+    cursor: pointer;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    font-family: inherit;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+.duration-pills .pill:hover {
+    background: var(--primary-light);
+    color: var(--primary);
+    border-color: #c7d2fe;
+}
+.duration-pills .pill:active {
+    transform: scale(0.96);
+}
+
+/* ============================================================
+   تحسينات الجدول: عمود المدة المتبقية
+   ============================================================ */
+.data-table td.duration-cell {
+    font-family: 'Cairo', sans-serif;
+    font-weight: 700;
+    color: var(--primary);
+    font-size: 13px;
+}
+.data-table td.duration-cell.expired {
+    color: var(--danger);
+}
+.data-table td.duration-cell.empty {
+    color: var(--text-muted);
+}
+
+/* ============================================================
+   تحسينات عامة للحالات الفارغة في قائمة الإعدادات
+   ============================================================ */
+#configsList .empty-state {
+    background: #fff;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    margin-top: 16px;
+}
+
+/* ============================================================
+   تحسينات على شاشات صغيرة
+   ============================================================ */
+@media (max-width: 768px) {
+    .empty-state { padding: 32px 12px; }
+    .empty-icon { font-size: 44px; }
+    .empty-title { font-size: 15px; }
+    .empty-sub { font-size: 12px; }
+    .duration-pills { gap: 6px; }
+    .duration-pills .pill { padding: 5px 10px; font-size: 11px; }
+}
