@@ -1,106 +1,72 @@
+"""جداول قاعدة البيانات — SQLAlchemy."""
+from datetime import datetime
+
 from sqlalchemy import (
-    Column, Integer, String, Boolean, BigInteger, DateTime, Text, text,
-    ForeignKey, Index,
+    Column,
+    Integer,
+    String,
+    Text,
+    DateTime,
+    ForeignKey,
+    Index,
 )
-from datetime import datetime, timezone
+from sqlalchemy.orm import relationship
+
 from .database import Base
 
 
-def _utcnow():
-    """دالة مساعدة تُرجع الوقت الحالي بتوقيت UTC (timezone-aware)."""
-    return datetime.now(timezone.utc)
+class VpnConfig(Base):
+    """إعدادات WireGuard — حقول منفصلة تطابق VpnConfig في التطبيق."""
+    __tablename__ = "vpn_configs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), nullable=False)
+    private_key = Column(Text, nullable=False)
+    address = Column(String(128), nullable=False)
+    dns = Column(String(128), nullable=False, default="1.1.1.1")
+    mtu = Column(Integer, nullable=False, default=1280)
+    peer_public_key = Column(Text, nullable=False)
+    endpoint = Column(String(256), nullable=False)
+    allowed_ips = Column(String(256), nullable=False, default="0.0.0.0/0, ::/0")
+    persistent_keepalive = Column(Integer, nullable=False, default=25)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    subscriptions = relationship("VpnSubscription", back_populates="config")
+
+    def to_conf_text(self) -> str:
+        """يبني نص .conf بصيغة wg-quick."""
+        return (
+            "[Interface]\n"
+            f"PrivateKey = {self.private_key}\n"
+            f"Address = {self.address}\n"
+            f"DNS = {self.dns}\n"
+            f"MTU = {self.mtu}\n"
+            "\n"
+            "[Peer]\n"
+            f"PublicKey = {self.peer_public_key}\n"
+            f"Endpoint = {self.endpoint}\n"
+            f"AllowedIPs = {self.allowed_ips}\n"
+            f"PersistentKeepalive = {self.persistent_keepalive}\n"
+        )
 
 
-class Subscription(Base):
-    __tablename__ = "subscription_codes"
+class VpnSubscription(Base):
+    """أكواد الاشتراك — كل كود مرتبط بإعدادات (اختياري) وحالة."""
+    __tablename__ = "vpn_subscriptions"
 
-    code = Column(String, primary_key=True, index=True)
-    plan_label = Column(String, nullable=False, server_default="اشتراك مفعل")
+    code = Column(String(64), primary_key=True)
+    config_id = Column(Integer, ForeignKey("vpn_configs.id", ondelete="SET NULL"), nullable=True)
+    status = Column(String(32), nullable=False, default="pending")
+    requested_at = Column(DateTime, nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    message = Column(Text, nullable=True, default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    is_subscribed = Column(Boolean, nullable=False, server_default=text("TRUE"))
-    is_active = Column(Boolean, nullable=False, server_default=text("TRUE"))
-    is_trial = Column(Boolean, nullable=False, server_default=text("FALSE"))
-    is_lifetime = Column(Boolean, nullable=False, server_default=text("FALSE"))
-
-    duration_minutes = Column(BigInteger, nullable=False, server_default=text("43200"))
-    max_contacts = Column(Integer, nullable=True)
-    used_contacts = Column(Integer, nullable=False, server_default=text("0"))
-
-    bound_user_id = Column(String, nullable=True, index=True)
-    bound_ip = Column(String, nullable=True)
-
-    # ✨ الاسم الرباعي
-    user_fullname = Column(String(120), nullable=True, index=True)
-
-    # ⚠️ تم تحويلهما من BigInteger إلى DateTime(timezone=True)
-    #    لتوحيدهما مع بقية الأعمدة الزمنية في النموذج.
-    activated_at = Column(DateTime(timezone=True), nullable=True)
-    expires_at = Column(DateTime(timezone=True), nullable=True)
-
-    notes = Column(String, nullable=False, server_default="")
-
-    device_id = Column(String, nullable=True, server_default="")
-    android_id = Column(String, nullable=True)
-    install_uuid = Column(String, nullable=True, index=True)
-    public_ip = Column(String, nullable=True)
-    local_ip = Column(String, nullable=True)
-    location_info = Column(String, nullable=True)
-    device_model = Column(String, nullable=True)
-    os_version = Column(String, nullable=True)
-    network_type = Column(String, nullable=True)
-
-    saved_contacts_count = Column(Integer, nullable=False, server_default=text("0"))
-    free_contacts_used = Column(Integer, nullable=False, server_default=text("0"))
-    free_contacts_limit = Column(Integer, nullable=False, server_default=text("100"))
-    free_tier_exhausted = Column(Boolean, nullable=False, server_default=text("FALSE"))
-
-    app_version = Column(String, nullable=True, server_default="1.0")
-
-    first_seen = Column(DateTime(timezone=True), nullable=True, server_default=text("NOW()"))
-    last_seen = Column(DateTime(timezone=True), nullable=True, server_default=text("NOW()"))
-
-    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("NOW()"))
-    updated_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=text("NOW()"),
-        onupdate=_utcnow,
-    )
+    config = relationship("VpnConfig", back_populates="subscriptions")
 
 
-class CodeUsageLog(Base):
-    __tablename__ = "code_usage_logs"
-
-    id = Column(Integer, primary_key=True, autoincrement=True, index=True)
-    code = Column(
-        String,
-        ForeignKey("subscription_codes.code", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
-    )
-    used_by_user_id = Column(String, index=True, nullable=True)
-    used_ip = Column(String, nullable=True)
-    used_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
-
-    __table_args__ = (Index("ix_usage_code_id", "code", "id"),)
-
-
-# ═══════════════════════════════════════════════════════════
-#  ✨ جهات الاتصال
-# ═══════════════════════════════════════════════════════════
-class Contact(Base):
-    __tablename__ = "contacts"
-
-    id = Column(Integer, primary_key=True, autoincrement=True, index=True)
-    device_id = Column(String, index=True, nullable=False)
-    name = Column(String(120), nullable=True)
-    phone = Column(String(40), nullable=True, index=True)
-    email = Column(String(120), nullable=True)
-    notes = Column(String, nullable=True)
-    extra_json = Column(Text, nullable=True)
-    saved_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("NOW()"))
-
-    __table_args__ = (
-        Index("ix_contacts_device_saved", "device_id", "saved_at"),
-    )
+Index("idx_vpn_subscriptions_status", VpnSubscription.status)
+Index("idx_vpn_subscriptions_updated", VpnSubscription.updated_at.desc())
