@@ -92,7 +92,7 @@
 
         <!-- زر الإضافة -->
         <button class="btn-add-main" onclick="openSubModal()">
-            <span class="plus-icon">+</span> إضافة كود اشتراك
+            <span class="plus-icon">+</span> إضافة جهاز
         </button>
 
         <!-- شريط البحث -->
@@ -102,7 +102,7 @@
                 <span class="icon-gear">⚙️</span>
             </div>
             <div class="search-bar">
-                <input type="text" id="table-search" placeholder="ابحث بالكود أو المعرّف (Config ID) أو الرسالة..." oninput="filterTable(this.value)">
+                <input type="text" id="table-search" placeholder="ابحث بمعرّف الجهاز أو كود الاشتراك أو الرسالة..." oninput="filterTable(this.value)">
                 <button class="search-btn" type="button">🔍</button>
             </div>
             <div class="filter-pills">
@@ -119,11 +119,12 @@
             </div>
         </section>
 
-        <!-- جدول أكواد الاشتراك -->
+        <!-- جدول الأجهزة -->
         <div class="table-responsive">
             <table class="data-table">
                 <thead>
                     <tr>
+                        <th>معرّف الجهاز</th>
                         <th>كود الاشتراك</th>
                         <th>الحالة</th>
                         <th>المعرّف (Config ID)</th>
@@ -139,7 +140,7 @@
         </div>
 
         <div class="pagination-row">
-            <div class="page-info" id="page-info">إظهار 0 من 0 كود</div>
+            <div class="page-info" id="page-info">إظهار 0 من 0 جهاز</div>
         </div>
 
         <!-- ══════════ إعدادات WireGuard ══════════ -->
@@ -198,24 +199,33 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
     <!-- الخلفية المعتمة -->
     <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleMobileMenu()"></div>
 
-    <!-- نافذة إضافة/تعديل كود اشتراك -->
+    <!-- نافذة إضافة/تعديل جهاز -->
     <div class="modal-overlay hidden" id="modal-overlay" onclick="closeSubModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h2 id="modal-title">إضافة كود اشتراك</h2>
+                <h2 id="modal-title">إضافة جهاز</h2>
                 <button class="close-btn" type="button" onclick="closeSubModal()">✖</button>
             </div>
             <form id="sub-form">
-                <input type="hidden" id="sub-code-hidden">
+                <input type="hidden" id="sub-id-hidden">
 
                 <div class="modal-grid">
                     <div class="form-group full-width">
-                        <label>كود الاشتراك</label>
+                        <label>معرّف الجهاز (device_id)</label>
+                        <div class="input-with-btn">
+                            <input type="text" id="device_id" placeholder="UUID أو أي معرّف فريد" />
+                            <button type="button" onclick="generateDeviceId()" title="توليد">🎲</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label>كود الاشتراك (code)</label>
                         <div class="input-with-btn">
                             <input type="text" id="code" placeholder="VPN-XXXX-XXXX-XXXX" />
                             <button type="button" onclick="generateCode()" title="توليد">🎲</button>
                             <button type="button" onclick="copyCode(document.getElementById('code').value, this)" title="نسخ">📋</button>
                         </div>
+                        <small style="color:var(--text-muted); font-size:11px;">يُولّد تلقائياً عند الموافقة إذا تُرك فارغاً.</small>
                     </div>
 
                     <div class="form-group">
@@ -265,11 +275,11 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         </div>
     </div>
 
-    <!-- نافذة تفاصيل الكود -->
+    <!-- نافذة تفاصيل الجهاز -->
     <div class="modal-overlay hidden" id="details-overlay" onclick="closeDetails(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h2>تفاصيل الكود</h2>
+                <h2>تفاصيل الجهاز</h2>
                 <button class="close-btn" type="button" onclick="closeDetails()">✖</button>
             </div>
             <div id="details-content" style="padding: 24px;"></div>
@@ -316,14 +326,13 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 loadConfigs();
             } else {
                 alert("⚠️ المفتاح فارغ — لن تُحمّل البيانات");
-                loadSubs(false); // تُظهر رسالة "أدخل المفتاح"
+                loadSubs(false);
             }
         }
         function clearAdminKey() {
             localStorage.removeItem('vpn_admin_key');
             ADMIN_KEY = '';
             $('adminKey').value = '';
-            // ✅ أعد رسم الجدول لإظهار رسالة "أدخل المفتاح"
             allSubs = [];
             filteredSubs = [];
             loadSubs(false);
@@ -396,6 +405,11 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         // ═══════════════════════════════════════════════════
         //  أدوات مساعدة
         // ═══════════════════════════════════════════════════
+        function generateDeviceId() {
+            const hex = '0123456789abcdef';
+            const p = (n) => Array.from({ length: n }, () => hex[Math.floor(Math.random() * 16)]).join('');
+            $('device_id').value = `${p(8)}-${p(4)}-${p(4)}-${p(4)}-${p(12)}`;
+        }
         function generateCode() {
             const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
             const part = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
@@ -429,7 +443,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
         function hashData(data) {
             try {
-                return data.map(s => `${s.code}|${s.status}|${s.config_id}|${s.expires_at}|${s.updated_at}`).join("§");
+                return data.map(s => `${s.device_id}|${s.code}|${s.status}|${s.config_id}|${s.expires_at}|${s.updated_at}`).join("§");
             } catch { return String(Date.now()); }
         }
         function isExpired(s) {
@@ -444,7 +458,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             return allConfigs.find(c => c.id === id);
         }
 
-        /** يعيد نص المدة المتبقية أو "منتهي" أو "—" */
         function remainingDuration(s) {
             if (!s.expires_at) return "—";
             const end = new Date(s.expires_at).getTime();
@@ -459,19 +472,18 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
 
         // ═══════════════════════════════════════════════════
-        //  تحميل الأكواد
+        //  تحميل الأجهزة
         // ═══════════════════════════════════════════════════
         async function loadSubs(silent = false) {
-            // ✅ إذا لم يوجد مفتاح، أظهر رسالة واضحة بدل جدول فارغ
             if (!ADMIN_KEY) {
                 if (!silent) {
                     $('subs-table-body').innerHTML = `
                         <tr>
-                            <td colspan="8">
+                            <td colspan="9">
                                 <div class="empty-state">
                                     <div class="empty-icon">🔐</div>
                                     <div class="empty-title">أدخل مفتاح الإدارة أولاً</div>
-                                    <div class="empty-sub">اكتب ADMIN_API_KEY في الحقل العلوي ثم اضغط "حفظ" لعرض الأكواد.</div>
+                                    <div class="empty-sub">اكتب ADMIN_API_KEY في الحقل العلوي ثم اضغط "حفظ" لعرض الأجهزة.</div>
                                 </div>
                             </td>
                         </tr>`;
@@ -505,7 +517,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     } else if (msg.includes('X-Admin-Key') || msg.includes('401') || msg.includes('Invalid or missing')) {
                         $('subs-table-body').innerHTML = `
                             <tr>
-                                <td colspan="8">
+                                <td colspan="9">
                                     <div class="empty-state">
                                         <div class="empty-icon">❌</div>
                                         <div class="empty-title">مفتاح الإدارة غير صحيح</div>
@@ -541,6 +553,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         function applyFilters() {
             filteredSubs = allSubs.filter(s => {
                 const haystack = [
+                    String(s.device_id || ''),
                     String(s.code || ''),
                     String(s.config_id ?? ''),
                     String(s.message || ''),
@@ -560,15 +573,14 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             updateStats();
             const tbody = $('subs-table-body');
 
-            // ✅ حالة فارغ واضحة
             if (!allSubs.length) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="8">
+                        <td colspan="9">
                             <div class="empty-state">
                                 <div class="empty-icon">📭</div>
-                                <div class="empty-title">لا توجد أكواد اشتراك بعد</div>
-                                <div class="empty-sub">اضغط "إضافة كود اشتراك" لإنشاء أول كود، أو انتظر تسجيل الأجهزة تلقائياً.</div>
+                                <div class="empty-title">لا توجد أجهزة مسجّلة بعد</div>
+                                <div class="empty-sub">ستظهر الأجهزة تلقائياً عند تسجيلها من التطبيق، أو أضف جهازاً يدوياً.</div>
                             </div>
                         </td>
                     </tr>`;
@@ -576,11 +588,10 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 return;
             }
 
-            // ✅ حالة لا نتائج بحث/فلترة
             if (!filteredSubs.length) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="8">
+                        <td colspan="9">
                             <div class="empty-state">
                                 <div class="empty-icon">🔍</div>
                                 <div class="empty-title">لا توجد نتائج مطابقة</div>
@@ -617,9 +628,13 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                         : 'duration-cell';
 
                 return `<tr>
+                    <td style="font-family:monospace; font-weight:700;">
+                        ${s.device_id}
+                        <button onclick="copyCode('${s.device_id}', this)" style="background:none;border:none;cursor:pointer;">📋</button>
+                    </td>
                     <td style="font-family:monospace; font-weight:800; color:var(--primary);">
-                        ${s.code}
-                        <button onclick="copyCode('${s.code}', this)" style="background:none;border:none;cursor:pointer;">📋</button>
+                        ${s.code || '<span style="color:var(--text-muted);">— لم يُولّد —</span>'}
+                        ${s.code ? `<button onclick="copyCode('${s.code}', this)" style="background:none;border:none;cursor:pointer;">📋</button>` : ''}
                     </td>
                     <td>${statusBadge(st)}</td>
                     <td style="font-family:monospace;">${cfgLabel}</td>
@@ -629,11 +644,11 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     <td>${s.message || '—'}</td>
                     <td>
                         <div class="action-btns">
-                            <button class="btn-view" onclick="viewDetails('${s.code}')" title="تفاصيل">👁️</button>
-                            ${st !== 'approved' ? `<button class="btn-edit" onclick="approveSub('${s.code}')" title="موافقة">✅</button>` : ''}
-                            ${st !== 'rejected' ? `<button class="btn-delete" onclick="rejectSub('${s.code}')" title="رفض">🚫</button>` : ''}
-                            <button class="btn-edit" onclick="editSub('${s.code}')" title="تعديل">✏️</button>
-                            <button class="btn-delete" onclick="deleteSub('${s.code}')" title="حذف">🗑️</button>
+                            <button class="btn-view" onclick="viewDetails('${s.device_id}')" title="تفاصيل">👁️</button>
+                            ${st !== 'approved' ? `<button class="btn-edit" onclick="approveSub('${s.device_id}')" title="موافقة">✅</button>` : ''}
+                            ${st !== 'rejected' ? `<button class="btn-delete" onclick="rejectSub('${s.device_id}')" title="رفض">🚫</button>` : ''}
+                            <button class="btn-edit" onclick="editSub('${s.device_id}')" title="تعديل">✏️</button>
+                            <button class="btn-delete" onclick="deleteSub('${s.device_id}')" title="حذف">🗑️</button>
                         </div>
                     </td>
                 </tr>`;
@@ -660,19 +675,19 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             const total = allSubs.length;
             const shown = filteredSubs.length;
             if (!total) {
-                $('page-info').textContent = "لا توجد أكواد";
+                $('page-info').textContent = "لا توجد أجهزة";
             } else if (shown === total) {
-                $('page-info').textContent = `إظهار ${total} كود`;
+                $('page-info').textContent = `إظهار ${total} جهاز`;
             } else {
-                $('page-info').textContent = `إظهار ${shown} من إجمالي ${total} كود`;
+                $('page-info').textContent = `إظهار ${shown} من إجمالي ${total} جهاز`;
             }
         }
 
         // ═══════════════════════════════════════════════════
         //  عرض التفاصيل
         // ═══════════════════════════════════════════════════
-        function viewDetails(code) {
-            const s = allSubs.find(x => x.code === code);
+        function viewDetails(deviceId) {
+            const s = allSubs.find(x => x.device_id === deviceId);
             if (!s) return;
 
             const cfg = s.config_id ? getConfigById(s.config_id) : null;
@@ -692,8 +707,9 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 </div>`;
 
             let html = `
-                <h3 class="detail-section-title">🔑 كود الاشتراك</h3>
-                ${row('الكود', s.code, true)}
+                <h3 class="detail-section-title">📱 الجهاز</h3>
+                ${row('معرّف الجهاز', s.device_id, true)}
+                ${row('كود الاشتراك', s.code || '— لم يُولّد —', true)}
                 ${row('الحالة', statusText)}
                 ${row('المعرّف (Config ID)', s.config_id ?? '—', true)}
                 ${row('تاريخ الإنشاء', fmtDate(s.created_at))}
@@ -723,7 +739,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             } else {
                 html += `
                     <h3 class="detail-section-title">⚙️ تفاصيل الاتصال</h3>
-                    <p style="color:var(--text-muted);">لا توجد إعدادات مرتبطة بهذا الكود.</p>
+                    <p style="color:var(--text-muted);">لا توجد إعدادات مرتبطة بهذا الجهاز.</p>
                 `;
             }
 
@@ -750,13 +766,12 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
         function resetSubForm() {
             $('sub-form').reset();
-            $('sub-code-hidden').value = "";
-            $('modal-title').textContent = "إضافة كود اشتراك";
+            $('sub-id-hidden').value = "";
+            $('modal-title').textContent = "إضافة جهاز";
             $('status').value = "pending";
-            generateCode();
+            generateDeviceId();
         }
 
-        /** يملأ قائمة Config ID في النموذج */
         function fillConfigSelect(selectedId = null) {
             const sel = $('config_id');
             const current = selectedId ?? sel.value;
@@ -770,20 +785,20 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             if (current) sel.value = String(current);
         }
 
-        function editSub(code) {
-            const s = allSubs.find(x => x.code === code);
+        function editSub(deviceId) {
+            const s = allSubs.find(x => x.device_id === deviceId);
             if (!s) return;
             openSubModal();
-            $('modal-title').textContent = "تعديل الكود: " + s.code;
-            $('sub-code-hidden').value = s.code;
-            $('code').value = s.code;
+            $('modal-title').textContent = "تعديل الجهاز: " + s.device_id;
+            $('sub-id-hidden').value = s.device_id;
+            $('device_id').value = s.device_id;
+            $('code').value = s.code || '';
             $('status').value = s.status || 'pending';
             fillConfigSelect(s.config_id ?? null);
             $('expires_at_local').value = isoToLocalInput(s.expires_at);
             $('message').value = s.message || '';
         }
 
-        /** تعيين تاريخ الانتهاء بسرعة (أيام من الآن) */
         function setDuration(days) {
             const d = new Date();
             d.setDate(d.getDate() + days);
@@ -795,13 +810,14 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
 
         $('sub-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const originalCode = $('sub-code-hidden').value;
-            const isEdit = !!originalCode;
-            const code = $('code').value.trim().toUpperCase();
-            if (!code) return alert("❌ أدخل الكود");
+            const originalId = $('sub-id-hidden').value;
+            const isEdit = !!originalId;
+            const deviceId = $('device_id').value.trim();
+            if (!deviceId) return alert("❌ أدخل معرّف الجهاز");
 
             const body = {
-                code,
+                device_id: deviceId,
+                code: $('code').value.trim().toUpperCase() || null,
                 status: $('status').value,
                 config_id: $('config_id').value ? parseInt($('config_id').value) : null,
                 expires_at: localInputToIso($('expires_at_local').value),
@@ -810,9 +826,10 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
 
             try {
                 if (isEdit) {
-                    await api(`${API_SUBS}/${encodeURIComponent(originalCode)}`, {
+                    await api(`${API_SUBS}/${encodeURIComponent(originalId)}`, {
                         method: 'PUT',
                         body: JSON.stringify({
+                            code: body.code,
                             config_id: body.config_id,
                             status: body.status,
                             expires_at: body.expires_at,
@@ -835,29 +852,27 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         // ═══════════════════════════════════════════════════
         //  إجراءات
         // ═══════════════════════════════════════════════════
-        async function approveSub(code) {
-            const s = allSubs.find(x => x.code === code);
+        async function approveSub(deviceId) {
+            const s = allSubs.find(x => x.device_id === deviceId);
             if (!s) return;
 
-            // نستخدم نفس نموذج التعديل بدل prompt
-            editSub(code);
+            editSub(deviceId);
             $('status').value = 'approved';
-            // إن لم يكن هناك تاريخ انتهاء، نقترح شهراً
             if (!$('expires_at_local').value) {
                 setDuration(30);
             }
-            $('modal-title').textContent = "موافقة على الكود: " + code;
+            $('modal-title').textContent = "موافقة على الجهاز: " + deviceId;
         }
-        async function rejectSub(code) {
+        async function rejectSub(deviceId) {
             try {
-                await api(`${API_SUBS}/${encodeURIComponent(code)}/reject`, { method: 'POST' });
+                await api(`${API_SUBS}/${encodeURIComponent(deviceId)}/reject`, { method: 'POST' });
                 loadSubs(false);
             } catch (err) { alert("❌ " + err.message); }
         }
-        async function deleteSub(code) {
-            if (!confirm(`حذف الكود "${code}"؟`)) return;
+        async function deleteSub(deviceId) {
+            if (!confirm(`حذف الجهاز "${deviceId}"؟`)) return;
             try {
-                await api(`${API_SUBS}/${encodeURIComponent(code)}`, { method: 'DELETE' });
+                await api(`${API_SUBS}/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
                 loadSubs(false);
             } catch (err) { alert("❌ " + err.message); }
         }
@@ -1039,7 +1054,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         //  Init
         // ═══════════════════════════════════════════════════
         document.addEventListener("DOMContentLoaded", () => {
-            // ✅ إذا وُجد مفتاح من الخادم، احفظه في localStorage تلقائياً
             if (metaKey && !localStorage.getItem('vpn_admin_key')) {
                 localStorage.setItem('vpn_admin_key', metaKey);
                 ADMIN_KEY = metaKey;
