@@ -20,6 +20,24 @@ def verify_mobile_key(x_api_key: Optional[str] = Header(None)):
         raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
 
+@router.post(
+    "/subscription/register",
+    response_model=dict,
+    dependencies=[Depends(verify_mobile_key)],
+)
+def register_device(
+    code: str = Query(..., description="كود الجهاز VPN-XXXX-XXXX-XXXX"),
+    db: Session = Depends(get_db),
+):
+    """تسجيل كود جهاز جديد بحالة pending (idempotent).
+
+    - إن كان الكود موجوداً: يُعيده كما هو دون تعديل.
+    - إن لم يكن موجوداً: يُنشئ سجلاً جديداً بحالة pending.
+    """
+    sub = vpn_service.ensure_subscription(db, code)
+    return {"ok": True, "code": sub.code, "status": sub.status}
+
+
 @router.get(
     "/subscription/status",
     response_model=SubscriptionStatusResponse,
