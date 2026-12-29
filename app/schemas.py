@@ -79,6 +79,17 @@ class SubscriptionCreate(BaseModel):
     message: str = ""
 
 
+class SubscriptionUpdate(BaseModel):
+    """تحديث كود اشتراك — كل الحقول اختيارية."""
+    config_id: Optional[int] = None
+    status: Optional[str] = Field(
+        default=None,
+        pattern="^(pending|approved|rejected)$",
+    )
+    expires_at: Optional[str] = None
+    message: Optional[str] = None
+
+
 class SubscriptionOut(BaseModel):
     code: str
     status: str
