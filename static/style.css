@@ -34,6 +34,44 @@ body {
 }
 
 /* ============================================================
+   بانر حالة قاعدة البيانات
+   ============================================================ */
+.db-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--warning-light);
+    color: #92400e;
+    border: 1px solid #fde68a;
+    padding: 12px 20px;
+    border-radius: 12px;
+    margin: 12px 24px 0;
+    font-weight: 700;
+    font-size: 14px;
+    box-shadow: var(--shadow);
+    position: fixed;
+    top: 0;
+    left: 24px;
+    right: 284px;
+    z-index: 1500;
+}
+.db-banner.hidden { display: none; }
+.db-banner-icon { font-size: 18px; }
+.db-banner-text { flex: 1; }
+.db-banner-retry {
+    background: #fff;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+}
+.db-banner-retry:hover { opacity: .85; }
+
+/* ============================================================
    الشريط الجانبي (Sidebar) - يمين الشاشة
    ============================================================ */
 .sidebar {
@@ -504,6 +542,7 @@ body {
 @media (max-width: 1024px) {
     .main-content { padding: 16px; }
     .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .db-banner { left: 16px; right: 276px; margin: 12px 0 0; }
 }
 
 @media (max-width: 768px) {
@@ -574,4 +613,14 @@ body {
     .modal-grid { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
     .modal-footer { padding: 16px; }
     .btn-save, .btn-cancel { flex: 1; padding: 14px; }
+
+    .db-banner {
+        left: 12px;
+        right: 12px;
+        margin: 8px 0 0;
+        font-size: 12px;
+        padding: 10px 12px;
+        top: 0;
+    }
+    .db-banner-retry { font-size: 11px; padding: 5px 10px; }
 }
