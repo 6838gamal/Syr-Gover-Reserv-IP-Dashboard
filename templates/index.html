@@ -101,7 +101,7 @@
                 <span class="icon-gear">⚙️</span>
             </div>
             <div class="search-bar">
-                <input type="text" id="table-search" placeholder="ابحث بالكود..." oninput="filterTable(this.value)">
+                <input type="text" id="table-search" placeholder="ابحث بالكود أو المعرّف (Config ID) أو الرسالة..." oninput="filterTable(this.value)">
                 <button class="search-btn" type="button">🔍</button>
             </div>
             <div class="filter-pills">
@@ -125,9 +125,10 @@
                     <tr>
                         <th>كود الاشتراك</th>
                         <th>الحالة</th>
-                        <th>Config ID</th>
+                        <th>المعرّف (Config ID)</th>
                         <th>تاريخ الإنشاء</th>
                         <th>تاريخ الانتهاء</th>
+                        <th>المدة المتبقية</th>
                         <th>رسالة</th>
                         <th>إجراءات</th>
                     </tr>
@@ -226,13 +227,27 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     </div>
 
                     <div class="form-group">
-                        <label>Config ID</label>
-                        <input type="number" id="config_id" placeholder="1" />
+                        <label>المعرّف (Config ID)</label>
+                        <select id="config_id">
+                            <option value="">— بدون إعدادات —</option>
+                        </select>
                     </div>
 
                     <div class="form-group">
                         <label>تاريخ الانتهاء (اختياري)</label>
                         <input type="datetime-local" id="expires_at_local" />
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label>مدة الاشتراك (سريع)</label>
+                        <div class="duration-pills">
+                            <button type="button" class="pill" onclick="setDuration(1)">يوم</button>
+                            <button type="button" class="pill" onclick="setDuration(7)">أسبوع</button>
+                            <button type="button" class="pill" onclick="setDuration(30)">شهر</button>
+                            <button type="button" class="pill" onclick="setDuration(90)">3 أشهر</button>
+                            <button type="button" class="pill" onclick="setDuration(365)">سنة</button>
+                            <button type="button" class="pill" onclick="clearDuration()">مسح</button>
+                        </div>
                     </div>
 
                     <div class="form-group full-width">
@@ -417,6 +432,20 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             return allConfigs.find(c => c.id === id);
         }
 
+        /** يعيد نص المدة المتبقية أو "منتهي" أو "—" */
+        function remainingDuration(s) {
+            if (!s.expires_at) return "—";
+            const end = new Date(s.expires_at).getTime();
+            const diff = end - Date.now();
+            if (diff <= 0) return "منتهي";
+            const days = Math.floor(diff / 86400000);
+            const hours = Math.floor((diff % 86400000) / 3600000);
+            const mins = Math.floor((diff % 3600000) / 60000);
+            if (days > 0) return `${days}ي ${hours}س`;
+            if (hours > 0) return `${hours}س ${mins}د`;
+            return `${mins}د`;
+        }
+
         // ═══════════════════════════════════════════════════
         //  تحميل الأكواد
         // ═══════════════════════════════════════════════════
@@ -458,7 +487,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         //  الفلترة والعرض
         // ═══════════════════════════════════════════════════
         function setFilter(type, btn) {
-            document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.pill[data-filter]').forEach(p => p.classList.remove('active'));
             btn.classList.add('active');
             currentFilter = type;
             applyFilters();
@@ -469,10 +498,16 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
         function applyFilters() {
             filteredSubs = allSubs.filter(s => {
-                const matchSearch = !currentSearch ||
-                    String(s.code).toLowerCase().includes(currentSearch) ||
-                    String(s.message || "").toLowerCase().includes(currentSearch);
+                // البحث: الكود + المعرّف + الرسالة
+                const haystack = [
+                    String(s.code || ''),
+                    String(s.config_id ?? ''),
+                    String(s.message || ''),
+                ].join(' ').toLowerCase();
+
+                const matchSearch = !currentSearch || haystack.includes(currentSearch);
                 if (!matchSearch) return false;
+
                 const st = effectiveStatus(s);
                 if (currentFilter === 'all') return true;
                 return st === currentFilter;
@@ -483,11 +518,39 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         function renderUI() {
             updateStats();
             const tbody = $('subs-table-body');
-            if (!filteredSubs.length) {
-                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:20px;">لا توجد نتائج</td></tr>`;
+
+            // ✅ حالة فارغ واضحة
+            if (!allSubs.length) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8">
+                            <div class="empty-state">
+                                <div class="empty-icon">📭</div>
+                                <div class="empty-title">لا توجد أكواد اشتراك بعد</div>
+                                <div class="empty-sub">اضغط "إضافة كود اشتراك" لإنشاء أول كود، أو انتظر تسجيل الأجهزة تلقائياً.</div>
+                            </div>
+                        </td>
+                    </tr>`;
                 updatePagination();
                 return;
             }
+
+            // ✅ حالة لا نتائج بحث/فلترة
+            if (!filteredSubs.length) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8">
+                            <div class="empty-state">
+                                <div class="empty-icon">🔍</div>
+                                <div class="empty-title">لا توجد نتائج مطابقة</div>
+                                <div class="empty-sub">جرّب تعديل البحث أو الفلتر.</div>
+                            </div>
+                        </td>
+                    </tr>`;
+                updatePagination();
+                return;
+            }
+
             const statusBadge = (st) => {
                 switch (st) {
                     case 'approved': return `<span class="status-badge active">✅ مفعّل</span>`;
@@ -497,17 +560,32 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     default:         return `<span class="status-badge unused">${st}</span>`;
                 }
             };
+
             tbody.innerHTML = filteredSubs.map(s => {
                 const st = effectiveStatus(s);
+                const cfg = s.config_id ? getConfigById(s.config_id) : null;
+                const cfgLabel = s.config_id
+                    ? `#${s.config_id}${cfg ? ' — ' + cfg.name : ''}`
+                    : '—';
+
+                // ✅ خلية المدة المتبقية مع تلوين
+                const durText = remainingDuration(s);
+                const durClass = durText === 'منتهي'
+                    ? 'duration-cell expired'
+                    : durText === '—'
+                        ? 'duration-cell empty'
+                        : 'duration-cell';
+
                 return `<tr>
                     <td style="font-family:monospace; font-weight:800; color:var(--primary);">
                         ${s.code}
                         <button onclick="copyCode('${s.code}', this)" style="background:none;border:none;cursor:pointer;">📋</button>
                     </td>
                     <td>${statusBadge(st)}</td>
-                    <td>${s.config_id ?? '—'}</td>
+                    <td style="font-family:monospace;">${cfgLabel}</td>
                     <td>${fmtDate(s.created_at)}</td>
                     <td style="direction:ltr; text-align:right;">${s.expires_at ? fmtDate(s.expires_at) : '—'}</td>
+                    <td class="${durClass}">${durText}</td>
                     <td>${s.message || '—'}</td>
                     <td>
                         <div class="action-btns">
@@ -539,7 +617,15 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
 
         function updatePagination() {
-            $('page-info').textContent = `إظهار ${filteredSubs.length} من إجمالي ${allSubs.length} كود`;
+            const total = allSubs.length;
+            const shown = filteredSubs.length;
+            if (!total) {
+                $('page-info').textContent = "لا توجد أكواد";
+            } else if (shown === total) {
+                $('page-info').textContent = `إظهار ${total} كود`;
+            } else {
+                $('page-info').textContent = `إظهار ${shown} من إجمالي ${total} كود`;
+            }
         }
 
         // ═══════════════════════════════════════════════════
@@ -573,6 +659,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 ${row('تاريخ الإنشاء', fmtDate(s.created_at))}
                 ${row('تاريخ الموافقة', fmtDate(s.approved_at))}
                 ${row('تاريخ الانتهاء', fmtDate(s.expires_at))}
+                ${row('المدة المتبقية', remainingDuration(s))}
                 ${row('الرسالة', s.message || '—')}
             `;
 
@@ -615,6 +702,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         function openSubModal() {
             $('modal-overlay').classList.remove('hidden');
             resetSubForm();
+            fillConfigSelect();
         }
         function closeSubModal(e) {
             if (e && e.target !== e.currentTarget) return;
@@ -628,6 +716,20 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             generateCode();
         }
 
+        /** يملأ قائمة Config ID في النموذج */
+        function fillConfigSelect(selectedId = null) {
+            const sel = $('config_id');
+            const current = selectedId ?? sel.value;
+            sel.innerHTML = '<option value="">— بدون إعدادات —</option>';
+            allConfigs.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = `#${c.id} — ${c.name} (${c.endpoint})`;
+                sel.appendChild(opt);
+            });
+            if (current) sel.value = String(current);
+        }
+
         function editSub(code) {
             const s = allSubs.find(x => x.code === code);
             if (!s) return;
@@ -636,9 +738,19 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             $('sub-code-hidden').value = s.code;
             $('code').value = s.code;
             $('status').value = s.status || 'pending';
-            $('config_id').value = s.config_id ?? '';
+            fillConfigSelect(s.config_id ?? null);
             $('expires_at_local').value = isoToLocalInput(s.expires_at);
             $('message').value = s.message || '';
+        }
+
+        /** تعيين تاريخ الانتهاء بسرعة (أيام من الآن) */
+        function setDuration(days) {
+            const d = new Date();
+            d.setDate(d.getDate() + days);
+            $('expires_at_local').value = isoToLocalInput(d.toISOString());
+        }
+        function clearDuration() {
+            $('expires_at_local').value = '';
         }
 
         $('sub-form').addEventListener('submit', async (e) => {
@@ -684,16 +796,18 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         //  إجراءات
         // ═══════════════════════════════════════════════════
         async function approveSub(code) {
-            const cid = prompt("Config ID (اتركه فارغاً للإبقاء على الحالي):");
-            const exp = prompt("تاريخ الانتهاء ISO (اتركه فارغاً):");
-            try {
-                const params = new URLSearchParams();
-                if (cid) params.set('config_id', cid);
-                if (exp) params.set('expires_at', exp);
-                const qs = params.toString();
-                await api(`${API_SUBS}/${encodeURIComponent(code)}/approve${qs ? '?' + qs : ''}`, { method: 'POST' });
-                loadSubs(false);
-            } catch (err) { alert("❌ " + err.message); }
+            const s = allSubs.find(x => x.code === code);
+            if (!s) return;
+
+            // نستخدم نفس نموذج التعديل بدل prompt
+            editSub(code);
+            $('status').value = 'approved';
+            // إن لم يكن هناك تاريخ انتهاء، نقترح شهراً
+            if (!$('expires_at_local').value) {
+                setDuration(30);
+            }
+            // تركيز على زر الحفظ
+            $('modal-title').textContent = "موافقة على الكود: " + code;
         }
         async function rejectSub(code) {
             try {
@@ -738,19 +852,32 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 const data = await api(API_CFGS);
                 const items = data.items || [];
                 allConfigs = items;
+                // تحديث قائمة Config ID في النموذج
+                fillConfigSelect();
+
+                if (!items.length) {
+                    $('configsList').innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-icon">⚙️</div>
+                            <div class="empty-title">لا توجد إعدادات WireGuard بعد</div>
+                            <div class="empty-sub">أضف إعدادات من النموذج أعلاه أو استورد ملف .conf.</div>
+                        </div>`;
+                    return;
+                }
+
                 const rows = items.map(c => `
                     <tr>
                         <td>${c.id}</td>
                         <td>${c.name}</td>
-                        <td>${c.endpoint}</td>
-                        <td>${c.address}</td>
-                        <td>${c.allowed_ips}</td>
+                        <td style="font-family:monospace; direction:ltr; text-align:right;">${c.endpoint}</td>
+                        <td style="font-family:monospace;">${c.address}</td>
+                        <td style="font-family:monospace;">${c.allowed_ips}</td>
                         <td><button class="btn-delete" onclick="deleteConfig(${c.id})">🗑️</button></td>
                     </tr>`).join('');
                 $('configsList').innerHTML = `
                     <table class="data-table">
                         <tr><th>ID</th><th>الاسم</th><th>Endpoint</th><th>Address</th><th>Allowed IPs</th><th></th></tr>
-                        ${rows || '<tr><td colspan="6" style="text-align:center;padding:20px;">لا توجد إعدادات</td></tr>'}
+                        ${rows}
                     </table>`;
             } catch (err) {
                 const msg = String(err.message);
