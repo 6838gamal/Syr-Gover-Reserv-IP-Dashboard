@@ -309,12 +309,19 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             if (ADMIN_KEY) {
                 loadSubs(false);
                 loadConfigs();
+            } else {
+                alert("⚠️ المفتاح فارغ — لن تُحمّل البيانات");
+                loadSubs(false); // تُظهر رسالة "أدخل المفتاح"
             }
         }
         function clearAdminKey() {
             localStorage.removeItem('vpn_admin_key');
             ADMIN_KEY = '';
             $('adminKey').value = '';
+            // ✅ أعد رسم الجدول لإظهار رسالة "أدخل المفتاح"
+            allSubs = [];
+            filteredSubs = [];
+            loadSubs(false);
         }
 
         // ═══════════════════════════════════════════════════
@@ -450,6 +457,25 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         //  تحميل الأكواد
         // ═══════════════════════════════════════════════════
         async function loadSubs(silent = false) {
+            // ✅ إذا لم يوجد مفتاح، أظهر رسالة واضحة بدل جدول فارغ
+            if (!ADMIN_KEY) {
+                if (!silent) {
+                    $('subs-table-body').innerHTML = `
+                        <tr>
+                            <td colspan="8">
+                                <div class="empty-state">
+                                    <div class="empty-icon">🔐</div>
+                                    <div class="empty-title">أدخل مفتاح الإدارة أولاً</div>
+                                    <div class="empty-sub">اكتب ADMIN_API_KEY في الحقل العلوي ثم اضغط "حفظ" لعرض الأكواد.</div>
+                                </div>
+                            </td>
+                        </tr>`;
+                    $('page-info').textContent = "بانتظار مفتاح الإدارة";
+                    updateStats(); // صفّر الإحصائيات
+                }
+                return;
+            }
+
             if (isRefreshing) return;
             isRefreshing = true;
             const ind = $('refresh-indicator');
@@ -471,8 +497,20 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     if (msg.includes('قاعدة البيانات')) {
                         dbConnected = false;
                         $('db-banner').classList.remove('hidden');
-                    } else if (msg.includes('X-Admin-Key') || msg.includes('401')) {
-                        console.warn("يجب إدخال ADMIN_API_KEY في الأعلى");
+                    } else if (msg.includes('X-Admin-Key') || msg.includes('401') || msg.includes('Invalid or missing')) {
+                        // ✅ مفتاح خاطئ — أظهر رسالة واضحة
+                        $('subs-table-body').innerHTML = `
+                            <tr>
+                                <td colspan="8">
+                                    <div class="empty-state">
+                                        <div class="empty-icon">❌</div>
+                                        <div class="empty-title">مفتاح الإدارة غير صحيح</div>
+                                        <div class="empty-sub">تأكد من ADMIN_API_KEY في الحقل العلوي ثم اضغط "حفظ".</div>
+                                    </div>
+                                </td>
+                            </tr>`;
+                        $('page-info').textContent = "مفتاح غير صحيح";
+                        updateStats();
                     } else {
                         alert("تعذر تحميل البيانات: " + err.message);
                     }
@@ -498,7 +536,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
         function applyFilters() {
             filteredSubs = allSubs.filter(s => {
-                // البحث: الكود + المعرّف + الرسالة
                 const haystack = [
                     String(s.code || ''),
                     String(s.config_id ?? ''),
@@ -568,7 +605,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     ? `#${s.config_id}${cfg ? ' — ' + cfg.name : ''}`
                     : '—';
 
-                // ✅ خلية المدة المتبقية مع تلوين
                 const durText = remainingDuration(s);
                 const durClass = durText === 'منتهي'
                     ? 'duration-cell expired'
@@ -806,7 +842,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             if (!$('expires_at_local').value) {
                 setDuration(30);
             }
-            // تركيز على زر الحفظ
             $('modal-title').textContent = "موافقة على الكود: " + code;
         }
         async function rejectSub(code) {
@@ -848,11 +883,11 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
             } catch (err) { alert("❌ " + err.message); }
         }
         async function loadConfigs() {
+            if (!ADMIN_KEY) return; // لا تحميل بدون مفتاح
             try {
                 const data = await api(API_CFGS);
                 const items = data.items || [];
                 allConfigs = items;
-                // تحديث قائمة Config ID في النموذج
                 fillConfigSelect();
 
                 if (!items.length) {
@@ -881,7 +916,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                     </table>`;
             } catch (err) {
                 const msg = String(err.message);
-                if (msg.includes('X-Admin-Key') || msg.includes('401')) {
+                if (msg.includes('X-Admin-Key') || msg.includes('401') || msg.includes('Invalid or missing')) {
                     console.warn("يجب إدخال ADMIN_API_KEY في الأعلى");
                 } else if (!msg.includes('قاعدة البيانات')) {
                     alert("❌ " + err.message);
@@ -1001,8 +1036,9 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         // ═══════════════════════════════════════════════════
         document.addEventListener("DOMContentLoaded", () => {
             checkDbStatus().then(() => {
+                // ✅ استدعِ loadSubs دائماً — ستُظهر رسالة "أدخل المفتاح" إن لم يوجد
+                loadSubs(false);
                 if (dbConnected && ADMIN_KEY) {
-                    loadSubs(false);
                     loadConfigs();
                 }
             });
