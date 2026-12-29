@@ -12,6 +12,7 @@ from ..schemas import (
     ConfigOut,
     SubscriptionCreate,
     SubscriptionOut,
+    SubscriptionUpdate,
 )
 from ..services import vpn_service
 
