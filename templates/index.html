@@ -28,7 +28,6 @@
         <nav class="sidebar-nav">
             <a href="#" class="nav-item active"><span class="nav-icon">🔑</span><span>أكواد الاشتراك</span></a>
             <a href="#" class="nav-item" onclick="scrollToConfigs()"><span class="nav-icon">⚙️</span><span>إعدادات WireGuard</span></a>
-            <a href="#" class="nav-item" onclick="scrollToImport()"><span class="nav-icon">📥</span><span>استيراد .conf</span></a>
         </nav>
         <div class="sidebar-footer">
             <a href="#" class="nav-item logout" onclick="clearAdminKey()"><span class="nav-icon">🚪</span><span>مسح المفتاح</span></a>
@@ -119,8 +118,8 @@
             </div>
         </section>
 
-        <!-- جدول الأجهزة -->
-        <div class="table-responsive">
+        <!-- جدول الأجهزة (تمرير داخلي 5 صفوف) -->
+        <div class="table-scroll" id="subs-table-scroll">
             <table class="data-table">
                 <thead>
                     <tr>
@@ -143,55 +142,45 @@
             <div class="page-info" id="page-info">إظهار 0 من 0 جهاز</div>
         </div>
 
-        <!-- ══════════ إعدادات WireGuard ══════════ -->
+        <!-- ══════════ إعدادات WireGuard (رفع فقط) ══════════ -->
         <section class="filter-section" id="configs-section" style="margin-top:32px;">
             <div class="filter-header">
                 <h3>إعدادات WireGuard</h3>
                 <span class="icon-gear">⚙️</span>
             </div>
-            <div class="grid">
-                <div><label>الاسم</label><input id="cfgName" placeholder="us-east" /></div>
-                <div><label>Private Key</label><input id="cfgPrivateKey" placeholder="Base64..." /></div>
-                <div><label>Address</label><input id="cfgAddress" placeholder="10.0.0.2/32" /></div>
-                <div><label>DNS</label><input id="cfgDns" value="1.1.1.1" /></div>
-                <div><label>MTU</label><input id="cfgMtu" type="number" value="1280" /></div>
-                <div><label>Peer Public Key</label><input id="cfgPeerPublicKey" placeholder="Base64..." /></div>
-                <div><label>Endpoint</label><input id="cfgEndpoint" placeholder="vpn.example.com:51820" /></div>
-                <div><label>Allowed IPs</label><input id="cfgAllowedIps" value="0.0.0.0/0, ::/0" /></div>
-                <div><label>Persistent Keepalive</label><input id="cfgKeepalive" type="number" value="25" /></div>
+
+            <!-- رفع متعدد -->
+            <div class="upload-zone" id="cfg-upload-zone"
+                 ondragover="event.preventDefault(); this.classList.add('dragover')"
+                 ondragleave="this.classList.remove('dragover')"
+                 ondrop="handleConfigDrop(event)">
+                <div class="upload-icon">📤</div>
+                <div class="upload-title">اسحب ملفات <code>.conf</code> هنا أو اضغط للرفع</div>
+                <div class="upload-sub">يمكن رفع أكثر من ملف — يُستخرج الاسم تلقائياً من اسم الملف</div>
+                <input type="file" id="cfg-files" accept=".conf,.txt" multiple
+                       style="display:none" onchange="handleConfigFiles(this)">
+                <button type="button" class="btn-export" onclick="document.getElementById('cfg-files').click()">
+                    📂 اختيار ملفات .conf
+                </button>
+            </div>
+
+            <div id="upload-progress" class="upload-progress hidden"></div>
+
+            <!-- بحث + تحديث -->
+            <div class="search-bar" style="margin-top:16px;">
+                <input type="text" id="cfg-search" placeholder="ابحث باسم الإعدادات أو الـ Endpoint أو الـ Address..."
+                       oninput="filterConfigs(this.value)">
+                <button class="search-btn" type="button">🔍</button>
             </div>
             <div class="action-row">
-                <button class="btn-export" onclick="createConfig()">💾 حفظ الإعدادات</button>
-                <button class="btn-export" onclick="loadConfigs()">🔄 تحديث القائمة</button>
+                <div class="refresh-info" onclick="loadConfigs()" style="cursor:pointer;">
+                    <span>تحديث القائمة</span> <span>🔄</span>
+                </div>
+                <span class="config-count" id="config-count">0 إعدادات</span>
             </div>
-            <div id="configsList"></div>
-        </section>
 
-        <!-- ══════════ استيراد .conf ══════════ -->
-        <section class="filter-section" id="import-section" style="margin-top:32px;">
-            <div class="filter-header">
-                <h3>استيراد ملف .conf</h3>
-                <span class="icon-gear">📥</span>
-            </div>
-            <div class="form-group full-width">
-                <label>الصق محتوى .conf هنا</label>
-                <textarea id="conf-paste" rows="8" placeholder="[Interface]
-PrivateKey = ...
-Address = 10.0.0.2/32
-DNS = 1.1.1.1
-MTU = 1280
-
-[Peer]
-PublicKey = ...
-Endpoint = vpn.example.com:51820
-AllowedIPs = 0.0.0.0/0, ::/0
-PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textarea>
-            </div>
-            <div class="action-row" style="margin-top:12px;">
-                <input type="file" id="conf-file" accept=".conf,.txt" style="display:none" onchange="handleConfFile(this)">
-                <button class="btn-export" onclick="document.getElementById('conf-file').click()">📂 رفع ملف .conf</button>
-                <button class="btn-export" onclick="parseConfPaste()">🔍 تحليل المحتوى</button>
-            </div>
+            <!-- جدول الإعدادات (تمرير داخلي) -->
+            <div class="table-scroll configs-scroll" id="configsList"></div>
         </section>
 
     </main>
@@ -297,7 +286,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         const API_CFGS = "/api/admin/vpn/configs";
         const API_DB_STATUS = "/api/db-status";
 
-        // ✅ اقرأ المفتاح من <meta> (يُحقنه الخادم تلقائياً)
         const metaKey = document.querySelector('meta[name="admin-key"]')?.content || '';
         let ADMIN_KEY = localStorage.getItem('vpn_admin_key') || metaKey || '';
 
@@ -306,6 +294,7 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         let filteredSubs = [];
         let currentFilter = 'all';
         let currentSearch = "";
+        let cfgSearchQuery = "";
         let autoRefreshTimer = null;
         let dbStatusTimer = null;
         let isRefreshing = false;
@@ -397,9 +386,6 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
         function scrollToConfigs() {
             $('configs-section').scrollIntoView({ behavior: 'smooth' });
-        }
-        function scrollToImport() {
-            $('import-section').scrollIntoView({ behavior: 'smooth' });
         }
 
         // ═══════════════════════════════════════════════════
@@ -878,29 +864,101 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
         }
 
         // ═══════════════════════════════════════════════════
-        //  إعدادات WireGuard
+        //  إعدادات WireGuard — رفع متعدد فقط
         // ═══════════════════════════════════════════════════
-        async function createConfig() {
-            try {
-                const body = {
-                    name: $('cfgName').value.trim(),
-                    private_key: $('cfgPrivateKey').value.trim(),
-                    address: $('cfgAddress').value.trim(),
-                    dns: $('cfgDns').value.trim() || '1.1.1.1',
-                    mtu: parseInt($('cfgMtu').value) || 1280,
-                    peer_public_key: $('cfgPeerPublicKey').value.trim(),
-                    endpoint: $('cfgEndpoint').value.trim(),
-                    allowed_ips: $('cfgAllowedIps').value.trim() || '0.0.0.0/0, ::/0',
-                    persistent_keepalive: parseInt($('cfgKeepalive').value) || 25,
-                };
-                if (!body.name || !body.private_key || !body.peer_public_key || !body.endpoint) {
-                    return alert('❌ املأ الحقول الأساسية');
+        function parseConf(text) {
+            const r = { privateKey:'', address:'', dns:'', mtu:1280,
+                        peerPublicKey:'', endpoint:'', allowedIps:'', persistentKeepalive:25 };
+            let inPeer = false;
+            for (const raw of text.split('\n')) {
+                const line = raw.trim();
+                if (!line || line.startsWith('#')) continue;
+                if (line.startsWith('[')) { inPeer = line.toLowerCase() === '[peer]'; continue; }
+                const i = line.indexOf('=');
+                if (i === -1) continue;
+                const k = line.substring(0, i).trim().toLowerCase();
+                const v = line.substring(i + 1).trim();
+                if (!inPeer) {
+                    if (k === 'privatekey') r.privateKey = v;
+                    else if (k === 'address') r.address = v;
+                    else if (k === 'dns') r.dns = v;
+                    else if (k === 'mtu') r.mtu = parseInt(v) || 1280;
+                } else {
+                    if (k === 'publickey') r.peerPublicKey = v;
+                    else if (k === 'endpoint') r.endpoint = v;
+                    else if (k === 'allowedips') r.allowedIps = v;
+                    else if (k === 'persistentkeepalive') r.persistentKeepalive = parseInt(v) || 25;
                 }
-                await api(API_CFGS, { method: 'POST', body: JSON.stringify(body) });
-                alert('✅ تم حفظ الإعدادات');
-                loadConfigs();
-            } catch (err) { alert("❌ " + err.message); }
+            }
+            return r;
         }
+
+        function nameFromFile(filename) {
+            return filename.replace(/\.(conf|txt)$/i, '').trim() || 'imported';
+        }
+
+        async function uploadOneConfig(file) {
+            const text = await file.text();
+            const p = parseConf(text);
+            if (!p.privateKey || !p.peerPublicKey || !p.endpoint) {
+                throw new Error(`ملف "${file.name}" غير صالح (ناقص PrivateKey/PublicKey/Endpoint)`);
+            }
+            const body = {
+                name: nameFromFile(file.name),
+                private_key: p.privateKey,
+                address: p.address,
+                dns: p.dns || '1.1.1.1',
+                mtu: p.mtu || 1280,
+                peer_public_key: p.peerPublicKey,
+                endpoint: p.endpoint,
+                allowed_ips: p.allowedIps || '0.0.0.0/0, ::/0',
+                persistent_keepalive: p.persistentKeepalive || 25,
+            };
+            await api(API_CFGS, { method: 'POST', body: JSON.stringify(body) });
+        }
+
+        async function handleConfigFiles(input) {
+            const files = Array.from(input.files || []);
+            if (!files.length) return;
+            await uploadConfigBatch(files);
+            input.value = '';
+        }
+
+        async function handleConfigDrop(ev) {
+            ev.preventDefault();
+            const zone = document.getElementById('cfg-upload-zone');
+            zone.classList.remove('dragover');
+            const files = Array.from(ev.dataTransfer.files || [])
+                .filter(f => /\.(conf|txt)$/i.test(f.name));
+            if (!files.length) return alert('❌ أسقط ملفات .conf فقط');
+            await uploadConfigBatch(files);
+        }
+
+        async function uploadConfigBatch(files) {
+            const prog = document.getElementById('upload-progress');
+            prog.classList.remove('hidden');
+            let ok = 0, fail = 0;
+            const errors = [];
+
+            for (let i = 0; i < files.length; i++) {
+                prog.textContent = `⏳ جاري رفع ${i + 1} من ${files.length}: ${files[i].name}`;
+                try {
+                    await uploadOneConfig(files[i]);
+                    ok++;
+                } catch (err) {
+                    fail++;
+                    errors.push(`${files[i].name}: ${err.message}`);
+                }
+            }
+
+            prog.textContent = `✅ تم رفع ${ok} ملف` + (fail ? ` — ❌ فشل ${fail}` : '');
+            if (errors.length) {
+                setTimeout(() => alert('أخطاء:\n' + errors.join('\n')), 300);
+            }
+            setTimeout(() => prog.classList.add('hidden'), 4000);
+            loadConfigs();
+        }
+
         async function loadConfigs() {
             if (!ADMIN_KEY) return;
             try {
@@ -908,125 +966,77 @@ PersistentKeepalive = 25" style="font-family:monospace;font-size:12px;"></textar
                 const items = data.items || [];
                 allConfigs = items;
                 fillConfigSelect();
-
-                if (!items.length) {
-                    $('configsList').innerHTML = `
-                        <div class="empty-state">
-                            <div class="empty-icon">⚙️</div>
-                            <div class="empty-title">لا توجد إعدادات WireGuard بعد</div>
-                            <div class="empty-sub">أضف إعدادات من النموذج أعلاه أو استورد ملف .conf.</div>
-                        </div>`;
-                    return;
-                }
-
-                const rows = items.map(c => `
-                    <tr>
-                        <td>${c.id}</td>
-                        <td>${c.name}</td>
-                        <td style="font-family:monospace; direction:ltr; text-align:right;">${c.endpoint}</td>
-                        <td style="font-family:monospace;">${c.address}</td>
-                        <td style="font-family:monospace;">${c.allowed_ips}</td>
-                        <td><button class="btn-delete" onclick="deleteConfig(${c.id})">🗑️</button></td>
-                    </tr>`).join('');
-                $('configsList').innerHTML = `
-                    <table class="data-table">
-                        <tr><th>ID</th><th>الاسم</th><th>Endpoint</th><th>Address</th><th>Allowed IPs</th><th></th></tr>
-                        ${rows}
-                    </table>`;
+                renderConfigs(items);
             } catch (err) {
                 const msg = String(err.message);
-                if (msg.includes('X-Admin-Key') || msg.includes('401') || msg.includes('Invalid or missing')) {
-                    console.warn("يجب إدخال ADMIN_API_KEY في الأعلى");
-                } else if (!msg.includes('قاعدة البيانات')) {
-                    alert("❌ " + err.message);
+                if (!msg.includes('X-Admin-Key') && !msg.includes('401') &&
+                    !msg.includes('Invalid or missing') && !msg.includes('قاعدة البيانات')) {
+                    alert('❌ ' + err.message);
                 }
             }
         }
+
+        function filterConfigs(q) {
+            cfgSearchQuery = q.trim().toLowerCase();
+            renderConfigs(allConfigs);
+        }
+
+        function renderConfigs(items) {
+            const list = document.getElementById('configsList');
+            const countEl = document.getElementById('config-count');
+
+            const filtered = items.filter(c => {
+                if (!cfgSearchQuery) return true;
+                const hay = `${c.id} ${c.name} ${c.endpoint} ${c.address} ${c.allowed_ips}`.toLowerCase();
+                return hay.includes(cfgSearchQuery);
+            });
+
+            if (countEl) countEl.textContent = `${filtered.length} إعدادات`;
+
+            if (!items.length) {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">⚙️</div>
+                        <div class="empty-title">لا توجد إعدادات WireGuard بعد</div>
+                        <div class="empty-sub">ارفع ملفات .conf من الأعلى.</div>
+                    </div>`;
+                return;
+            }
+            if (!filtered.length) {
+                list.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">🔍</div>
+                        <div class="empty-title">لا توجد نتائج مطابقة</div>
+                        <div class="empty-sub">جرّب تعديل البحث.</div>
+                    </div>`;
+                return;
+            }
+
+            const rows = filtered.map(c => `
+                <tr>
+                    <td>${c.id}</td>
+                    <td>${c.name}</td>
+                    <td style="font-family:monospace; direction:ltr; text-align:right;">${c.endpoint}</td>
+                    <td style="font-family:monospace;">${c.address}</td>
+                    <td style="font-family:monospace;">${c.allowed_ips}</td>
+                    <td><button class="btn-delete" onclick="deleteConfig(${c.id})">🗑️</button></td>
+                </tr>`).join('');
+
+            list.innerHTML = `
+                <table class="data-table">
+                    <thead>
+                        <tr><th>ID</th><th>الاسم</th><th>Endpoint</th><th>Address</th><th>Allowed IPs</th><th></th></tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>`;
+        }
+
         async function deleteConfig(id) {
             if (!confirm('حذف الإعدادات #' + id + '؟')) return;
             try {
                 await api(`${API_CFGS}/${id}`, { method: 'DELETE' });
                 loadConfigs();
-            } catch (err) { alert("❌ " + err.message); }
-        }
-
-        // ═══════════════════════════════════════════════════
-        //  استيراد .conf
-        // ═══════════════════════════════════════════════════
-        function parseConf(text) {
-            const result = {
-                privateKey: '', address: '', dns: '', mtu: 1280,
-                peerPublicKey: '', endpoint: '', allowedIps: '', persistentKeepalive: 25,
-            };
-            let inPeer = false;
-            for (const raw of text.split('\n')) {
-                const line = raw.trim();
-                if (!line || line.startsWith('#')) continue;
-                if (line.startsWith('[')) {
-                    inPeer = line.toLowerCase() === '[peer]';
-                    continue;
-                }
-                const idx = line.indexOf('=');
-                if (idx === -1) continue;
-                const k = line.substring(0, idx).trim().toLowerCase();
-                const v = line.substring(idx + 1).trim();
-                if (!inPeer) {
-                    if (k === 'privatekey') result.privateKey = v;
-                    else if (k === 'address') result.address = v;
-                    else if (k === 'dns') result.dns = v;
-                    else if (k === 'mtu') result.mtu = parseInt(v) || 1280;
-                } else {
-                    if (k === 'publickey') result.peerPublicKey = v;
-                    else if (k === 'endpoint') result.endpoint = v;
-                    else if (k === 'allowedips') result.allowedIps = v;
-                    else if (k === 'persistentkeepalive') result.persistentKeepalive = parseInt(v) || 25;
-                }
-            }
-            return result;
-        }
-
-        function fillConfigForm(parsed) {
-            $('cfgPrivateKey').value = parsed.privateKey;
-            $('cfgAddress').value = parsed.address;
-            $('cfgDns').value = parsed.dns || '1.1.1.1';
-            $('cfgMtu').value = parsed.mtu;
-            $('cfgPeerPublicKey').value = parsed.peerPublicKey;
-            $('cfgEndpoint').value = parsed.endpoint;
-            $('cfgAllowedIps').value = parsed.allowedIps || '0.0.0.0/0, ::/0';
-            $('cfgKeepalive').value = parsed.persistentKeepalive;
-            if (!$('cfgName').value) {
-                const host = (parsed.endpoint || '').split(':')[0];
-                $('cfgName').value = host || 'imported';
-            }
-            scrollToConfigs();
-        }
-
-        function parseConfPaste() {
-            const text = $('conf-paste').value.trim();
-            if (!text) return alert("❌ الصق محتوى .conf أولاً");
-            try {
-                const parsed = parseConf(text);
-                if (!parsed.privateKey || !parsed.peerPublicKey || !parsed.endpoint) {
-                    return alert("❌ الملف غير صالح — تأكد من وجود PrivateKey و PublicKey و Endpoint");
-                }
-                fillConfigForm(parsed);
-                alert("✅ تم تحليل الملف — راجع الحقول ثم اضغط حفظ الإعدادات");
-            } catch (e) {
-                alert("❌ فشل التحليل: " + e.message);
-            }
-        }
-
-        function handleConfFile(input) {
-            const file = input.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                $('conf-paste').value = e.target.result;
-                parseConfPaste();
-            };
-            reader.onerror = () => alert("❌ فشل قراءة الملف");
-            reader.readAsText(file);
-            input.value = '';
+            } catch (err) { alert('❌ ' + err.message); }
         }
 
         // ═══════════════════════════════════════════════════
